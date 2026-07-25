@@ -1,1 +1,216 @@
-# VisionOS
+# Vision Workload
+
+A local-first desktop application that helps people who spend long stretches at a
+screen notice uninterrupted near-work and take short, ordinary breaks.
+
+> **This is a general wellness tool. It is not a medical device.**
+> It does not diagnose, screen for, or monitor any eye condition, does not measure
+> eye health, does not detect damage, and does not prevent or predict vision loss.
+> It is not a substitute for an eye examination. If your eyes hurt, your vision
+> changes, or discomfort persists, speak to a qualified eye care professional.
+
+## Current scope
+
+This repository is an application **shell** with one complete vertical slice. It
+is deliberately not the finished product.
+
+**What works today**
+
+- A monitoring session you start, pause, resume, and end — from the window or the tray.
+- Real activity tracking using operating-system idle time (a duration only; see [Privacy](#privacy-principles)).
+- Near-Work Load computed from a transparent, configurable rule.
+- A distance-viewing suggestion that fires past a threshold and records your response.
+- Symptom check-ins on a 0–10 self-report scale.
+- Local JSON storage with schema validation and a Delete All Local Data control.
+- Onboarding that states the product boundary before anything is observed.
+- A tray menu showing current status, with Quit that genuinely stops monitoring.
+
+**What is deliberately absent**
+
+- Any computer vision. No camera is opened and no camera code exists.
+- Blink Load and Ergonomic Load, which report `unavailable` and explain why.
+- Packaging into an installer (see [Building](#build)).
+- End-to-end tests (approach documented in [CONTRIBUTING.md](CONTRIBUTING.md)).
+
+There is **no composite score**. The three load categories are modelled and shown
+separately, on purpose. See [docs/product-boundaries.md](docs/product-boundaries.md).
+
+## Architecture overview
+
+Three Electron processes with a strict separation between them:
+
+| Process      | Responsibility                                                                  |
+| ------------ | ------------------------------------------------------------------------------- |
+| **main**     | Owns all state, runs the session engine and rules, reads sensors, persists data |
+| **preload**  | Exposes one narrow, fixed API over a context bridge. Nothing else crosses       |
+| **renderer** | React UI. Holds no domain state; renders snapshots pushed from main             |
+
+The main process owns monitoring so that a session survives closing the window
+and — critically — stops when the application quits. Business rules live in
+`src/core` and import nothing from Electron or React, which is why the entire
+session flow is unit-testable.
+
+Sensors and storage sit behind interfaces (`ActivityMonitor`, `BlinkSensor`,
+`LocalRepository`, `InterventionPolicy`, …), so a future camera pipeline can be
+added — or removed — without touching the domain, IPC, or UI. Full detail in
+[docs/architecture.md](docs/architecture.md).
+
+## Prerequisites
+
+- **Node.js 20.19+** (developed and verified on 22.22.2)
+- **npm 10+**
+- **Git**
+- Windows 10/11 or macOS. Windows is the primary target; nothing in the codebase
+  is Windows-specific.
+
+## Installation
+
+```bash
+git clone <repository-url>
+cd vision-workload-desktop
+npm install
+```
+
+`npm install` downloads the Electron binary (~100 MB) on first run.
+
+> **If the project lives inside OneDrive, Dropbox, or a similar sync folder**,
+> exclude it from syncing. Sync clients lock files inside `node_modules` and
+> intermittently break installs and builds. Moving the repository to a plain
+> local path such as `C:\dev\` avoids the problem entirely.
+
+## Development commands
+
+| Command              | What it does                                                     |
+| -------------------- | ---------------------------------------------------------------- |
+| `npm run dev`        | Starts the app with renderer hot reload and **short thresholds** |
+| `npm start`          | Previews the production build                                    |
+| `npm run typecheck`  | Type-checks the Node and web projects                            |
+| `npm run lint`       | ESLint, including type-aware rules                               |
+| `npm run format`     | Formats with Prettier                                            |
+| `npm test`           | Runs the unit and integration suites                             |
+| `npm run test:watch` | Runs tests in watch mode                                         |
+| `npm run build`      | Type-checks, then builds all three processes into `out/`         |
+| `npm run verify`     | Everything CI runs, in one command                               |
+| `npm run icon`       | Regenerates the application icons                                |
+
+### Exercising the vertical slice quickly
+
+`npm run dev` uses compressed thresholds so the whole flow takes about a minute:
+Near-Work Load reaches **moderate at 20 seconds** and **elevated at 45 seconds**,
+a **10-second** gap counts as a break. Production defaults are 20 minutes,
+40 minutes, and 2 minutes. Both live in
+[`src/shared/config/thresholds.ts`](src/shared/config/thresholds.ts), not in the
+rule engine.
+
+Walk the slice: complete onboarding → **Start session** → keep typing for ~45 s →
+a distance-viewing suggestion appears → **I did this** or **Not now** → record a
+check-in → **End session** → the summary stays on the dashboard.
+
+Override any threshold without editing code:
+
+```bash
+VW_NEAR_WORK_ELEVATED_SECONDS=10 npm run dev   # invalid values are ignored and logged
+VW_MOCK_SENSORS=1 npm run dev                  # simulated Ergonomic Load, clearly labelled
+```
+
+## Test commands
+
+```bash
+npm test              # 97 tests across 7 files
+npm run test:watch
+```
+
+Tests target business rules, not rendered text: session transitions, duration
+accounting, near-work rule boundaries, intervention triggering and cooldowns,
+response handling, settings and check-in validation, retention, delete-all-data,
+and the IPC snapshot contract.
+
+## Build
+
+```bash
+npm run build     # → out/main, out/preload, out/renderer
+npm start         # runs the built output
+```
+
+Producing a signed installer is **not** configured yet. That is a deliberate
+deferral: `electron-builder` downloads large platform toolchains and needs
+signing identities that do not exist for this project. See
+[docs/development-roadmap.md](docs/development-roadmap.md).
+
+## Project structure
+
+```
+├── docs/                     Architecture, privacy, boundaries, roadmap
+├── resources/                Generated application icons
+├── scripts/                  Build-time utilities (icon generation)
+├── src/
+│   ├── main/                 Electron main process — owns all state
+│   │   ├── main.ts           Lifecycle, permission policy, tick timer
+│   │   ├── window.ts         Window creation and navigation lockdown
+│   │   ├── tray.ts           Tray status and controls
+│   │   └── ipc/              One validated handler per channel
+│   ├── preload/              Context-bridge API. No Node access
+│   ├── renderer/             React UI
+│   │   ├── app/              Shell, routing, state container, formatting
+│   │   ├── components/       Small reusable pieces
+│   │   ├── features/         dashboard, sessions, check-in,
+│   │   │                     interventions, settings, onboarding
+│   │   ├── hooks/  styles/  types/
+│   ├── core/                 Domain logic. No Electron, no React
+│   │   ├── domain/           Models, clock, identifiers, repository contract
+│   │   ├── sessions/         Session state machine and MonitoringService
+│   │   ├── scoring/          The three load rules, kept apart from the UI
+│   │   ├── interventions/    Catalog and policy
+│   │   ├── sensors/          Sensor interfaces and explicit stand-ins
+│   │   └── privacy/          Data inventory and retention rules
+│   ├── infrastructure/       Adapters to the outside world
+│   │   ├── activity/         OS idle-time monitor (the only real sensor)
+│   │   ├── camera/           Reserved. README only — no implementation
+│   │   ├── persistence/      JSON repository + in-memory repository
+│   │   ├── platform/         Notifications, display info
+│   │   └── logging/          Console logger
+│   └── shared/               Contracts crossing process boundaries
+│       ├── contracts/  types/  validation/  config/
+└── tests/                    unit/, integration/, support/
+```
+
+## Privacy principles
+
+1. **Local-first.** Everything stays on this computer. There is no account, no
+   server, no analytics, and no network call of any kind.
+2. **Nothing runs until you start it.** No session begins on launch.
+3. **Minimal input.** While a session runs, the app reads exactly one thing from
+   the system: seconds since your last keyboard or mouse input. It never reads
+   keystrokes, window titles, URLs, file names, or screen contents.
+4. **The camera is optional and absent.** No camera is opened in this version.
+   Permission requests are denied at the Electron session level.
+5. **You can delete everything.** Settings has a control that removes all local
+   data, and retention can be set to discard records when the app closes.
+
+Full detail: [docs/privacy-model.md](docs/privacy-model.md) and [SECURITY.md](SECURITY.md).
+
+## Current limitations
+
+- **The rules are heuristics, not science.** Near-Work Load is a timer against a
+  configurable threshold. It is transparent by design and has not been validated
+  against any outcome. Every status states the inputs that produced it.
+- **Blink Load and Ergonomic Load are unavailable**, because the sensing they need
+  does not exist. They report that plainly rather than showing a number.
+- **Idle time is a proxy for attention.** Reading a long document without touching
+  the keyboard is counted as a break. This is a known weakness of the signal.
+- **Session state is not restored across restarts.** An interrupted session is
+  saved but not resumed; a new session starts fresh.
+- **`session-only` retention** clears records when the app quits normally. A hard
+  kill can leave the last written records on disk until the next clean exit.
+- No installer, no auto-update, no end-to-end tests.
+
+## Next development milestone
+
+**Make activity tracking trustworthy** — replace raw idle time with a signal that
+distinguishes reading from being away (window focus, input cadence), and add
+suspend/resume and lock-screen handling so durations stay honest across the day.
+See [docs/development-roadmap.md](docs/development-roadmap.md).
+
+## License
+
+Unpublished and unlicensed. All rights reserved.
