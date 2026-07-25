@@ -1,0 +1,61 @@
+import type { z } from 'zod';
+import type {
+  dataRetentionSchema,
+  interventionModeSchema,
+  interventionIntensitySchema,
+  interventionResponseInputSchema,
+  interventionResponseSchema,
+  interventionSchema,
+  interventionTypeSchema,
+  loadCategorySchema,
+  loadStateSchema,
+  loadStatusSchema,
+  monitoringSessionSchema,
+  sessionModeSchema,
+  sessionStatusSchema,
+  sessionSummarySchema,
+  symptomCheckInInputSchema,
+  symptomCheckInSchema,
+  userSettingsSchema,
+  userSettingsUpdateSchema,
+  workingDistanceSchema,
+} from '@shared/validation/domain.schemas';
+
+export type SessionStatus = z.infer<typeof sessionStatusSchema>;
+export type SessionMode = z.infer<typeof sessionModeSchema>;
+export type MonitoringSession = z.infer<typeof monitoringSessionSchema>;
+
+export type InterventionMode = z.infer<typeof interventionModeSchema>;
+export type InterventionIntensity = z.infer<typeof interventionIntensitySchema>;
+export type WorkingDistance = z.infer<typeof workingDistanceSchema>;
+export type DataRetentionPreference = z.infer<typeof dataRetentionSchema>;
+export type UserSettings = z.infer<typeof userSettingsSchema>;
+export type UserSettingsUpdate = z.infer<typeof userSettingsUpdateSchema>;
+
+export type SymptomCheckInInput = z.infer<typeof symptomCheckInInputSchema>;
+export type SymptomCheckIn = z.infer<typeof symptomCheckInSchema>;
+
+export type LoadState = z.infer<typeof loadStateSchema>;
+export type LoadCategory = z.infer<typeof loadCategorySchema>;
+export type LoadStatus = z.infer<typeof loadStatusSchema>;
+
+/**
+ * The three load categories are modelled separately and deliberately never
+ * combined into a single composite number. See `docs/product-boundaries.md`.
+ */
+export type BlinkLoadStatus = LoadStatus & { category: 'blink' };
+export type NearWorkLoadStatus = LoadStatus & { category: 'near-work' };
+export type ErgonomicLoadStatus = LoadStatus & { category: 'ergonomic' };
+
+export interface LoadStatuses {
+  blink: BlinkLoadStatus;
+  nearWork: NearWorkLoadStatus;
+  ergonomic: ErgonomicLoadStatus;
+}
+
+export type InterventionType = z.infer<typeof interventionTypeSchema>;
+export type InterventionResponse = z.infer<typeof interventionResponseSchema>;
+export type Intervention = z.infer<typeof interventionSchema>;
+export type InterventionResponseInput = z.infer<typeof interventionResponseInputSchema>;
+
+export type SessionSummary = z.infer<typeof sessionSummarySchema>;
