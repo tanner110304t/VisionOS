@@ -1,0 +1,9 @@
+# Normalise to LF in the repository and on checkout, on every platform.
+# Prettier is configured with `endOfLine: lf`, so letting Windows check out CRLF
+# would make `npm run format:check` fail in CI on the Windows runner.
+* text=auto eol=lf
+
+# Binary assets must never be line-ending converted.
+*.png binary
+*.ico binary
+*.icns binary

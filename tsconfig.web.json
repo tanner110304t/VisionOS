@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "jsx": "react-jsx",
+    "outDir": "./out/types/web"
+  },
+  // The renderer's normal boundary is `@shared`. These two `@core` modules are
+  // listed one by one — rather than including `src/core` — so that the exact
+  // domain surface the UI is allowed to read stays visible and reviewable.
+  // Both are pure data with no Node dependency.
+  "include": [
+    "src/renderer/**/*.ts",
+    "src/renderer/**/*.tsx",
+    "src/shared/**/*.ts",
+    "src/core/interventions/catalog.ts",
+    "src/core/privacy/dataInventory.ts"
+  ]
+}
