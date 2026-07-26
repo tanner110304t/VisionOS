@@ -6,7 +6,12 @@ import type {
   UserSettings,
 } from '@shared/types/domain';
 import { defaultUserSettings } from '@core/domain/settings';
-import type { NotificationAdapter, NotificationRequest, SensorStatus } from '@core/sensors';
+import type {
+  NotificationAdapter,
+  NotificationDelivery,
+  NotificationRequest,
+  SensorStatus,
+} from '@core/sensors';
 
 /**
  * Deliberately small numbers so rule transitions are easy to reason about:
@@ -29,8 +34,12 @@ export class RecordingNotificationAdapter implements NotificationAdapter {
   readonly status: SensorStatus = { availability: 'available', detail: 'test double' };
   readonly sent: NotificationRequest[] = [];
 
-  notify(request: NotificationRequest): void {
+  /** Lets a test make delivery fail or be unsupported. */
+  nextDelivery: NotificationDelivery = 'delivered';
+
+  notify(request: NotificationRequest): NotificationDelivery {
     this.sent.push(request);
+    return this.nextDelivery;
   }
 }
 
@@ -74,6 +83,8 @@ export function makeSession(overrides: Partial<PersistedSession> = {}): Persiste
     currentIdleRunSeconds: 0,
     breakCreditedForCurrentIdleRun: false,
     checkpointedAt: '2026-01-01T10:00:00.000Z',
+    blinkCount: 0,
+    validObservationSeconds: 0,
     ...overrides,
   };
 }
@@ -84,10 +95,13 @@ export function makeIntervention(overrides: Partial<Intervention> = {}): Interve
     sessionId: 'session-1',
     type: 'distance-viewing-reset',
     reason: 'test',
+    trigger: 'continuous-near-work',
     suggestedDurationSeconds: 20,
     deliveredAt: '2026-01-01T09:30:00.000Z',
     respondedAt: null,
     response: 'pending',
+    notificationStatus: 'not-attempted',
+    snoozedUntil: null,
     postInterventionRating: null,
     ...overrides,
   };

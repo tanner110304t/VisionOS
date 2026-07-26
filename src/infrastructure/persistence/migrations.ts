@@ -5,6 +5,7 @@ import {
   documentEnvelopeSchema,
   v1DocumentSchema,
   v2DocumentSchema,
+  v3DocumentSchema,
 } from '@shared/validation/persistence.schemas';
 import { parseWith } from '@shared/validation/parse';
 
@@ -65,7 +66,45 @@ function migrateV1ToV2(document: unknown, context: MigrationContext): Result<unk
   });
 }
 
-const MIGRATIONS: MigrationStep[] = [{ from: 1, to: 2, migrate: migrateV1ToV2 }];
+/**
+ * Version 3 adds blink aggregates to sessions and a fuller lifecycle to
+ * interventions.
+ *
+ * Existing sessions predate camera monitoring, so their blink aggregates are
+ * zero — which is the truth: no blinks were observed, because nothing was
+ * observing. Existing interventions are attributed to the only rule that could
+ * have produced them, and are marked as having had no notification attempted,
+ * because none was.
+ */
+function migrateV2ToV3(document: unknown): Result<unknown> {
+  const parsed = parseWith(v2DocumentSchema, document);
+  if (!parsed.ok) {
+    return err(`Stored data is not a readable version 2 document: ${parsed.error}`);
+  }
+  const source = parsed.value;
+
+  return ok({
+    schemaVersion: 3,
+    settings: source.settings,
+    sessions: source.sessions.map((session) => ({
+      ...session,
+      blinkCount: 0,
+      validObservationSeconds: 0,
+    })),
+    interventions: source.interventions.map((intervention) => ({
+      ...intervention,
+      trigger: 'continuous-near-work' as const,
+      notificationStatus: 'not-attempted' as const,
+      snoozedUntil: null,
+    })),
+    checkIns: source.checkIns,
+  });
+}
+
+const MIGRATIONS: MigrationStep[] = [
+  { from: 1, to: 2, migrate: migrateV1ToV2 },
+  { from: 2, to: 3, migrate: migrateV2ToV3 },
+];
 
 export interface MigrationOutcome {
   state: PersistedState;
@@ -118,7 +157,7 @@ export function migrateToCurrent(
     version = step.to;
   }
 
-  const final = parseWith(v2DocumentSchema, current);
+  const final = parseWith(v3DocumentSchema, current);
   if (!final.ok) {
     return err(`Stored data is not valid after migration: ${final.error}`);
   }

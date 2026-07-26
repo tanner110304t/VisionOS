@@ -21,12 +21,58 @@ export const thresholdConfigSchema = z.object({
   sessionCheckpointSeconds: z.number().int().positive(),
 });
 
+/**
+ * How the camera pipeline is doing. Reported to the user directly, so every
+ * failure mode is distinguishable rather than collapsing into "not working".
+ */
+export const cameraStateSchema = z.enum([
+  'disabled',
+  'starting',
+  'permission-denied',
+  'no-camera',
+  'camera-busy',
+  'model-unavailable',
+  'initialisation-failed',
+  'no-face',
+  'poor-signal',
+  'tracking',
+]);
+
+/**
+ * The complete set of values the renderer is allowed to report from the camera
+ * pipeline. Counts and durations only — there is deliberately no field here
+ * that could carry an image, a landmark array, or any per-sample value.
+ */
+export const blinkObservationInputSchema = z.object({
+  /** Completed blinks since the previous report. */
+  blinkDelta: z.number().int().nonnegative().max(1000),
+  /** Milliseconds of usable face signal since the previous report. */
+  validObservationMs: z.number().int().nonnegative().max(60_000),
+  /** Milliseconds of wall clock the report covers. */
+  elapsedMs: z.number().int().nonnegative().max(60_000),
+  cameraState: cameraStateSchema,
+});
+
+/** Live blink figures, rebuilt each snapshot. Never persisted in this shape. */
+export const blinkMetricsSchema = z.object({
+  sessionBlinkCount: z.number().int().nonnegative(),
+  blinksPerMinute: z.number().int().nonnegative().nullable(),
+  rateUnavailableReason: z.enum(['insufficient-observation', 'stale', 'no-signal']).nullable(),
+  validObservationSeconds: z.number().int().nonnegative(),
+  secondsSinceLastBlink: z.number().int().nonnegative().nullable(),
+  windowSeconds: z.number().int().positive(),
+  stale: z.boolean(),
+});
+
 export const appSnapshotSchema = z.object({
   appVersion: z.string().min(1),
   platform: z.string().min(1),
   isDevelopment: z.boolean(),
   mockSensorsEnabled: z.boolean(),
-  cameraFeaturesAvailable: z.literal(false),
+  /** True now that a local blink pipeline exists and its assets are present. */
+  cameraFeaturesAvailable: z.boolean(),
+  cameraState: cameraStateSchema,
+  blinkMetrics: blinkMetricsSchema,
   thresholds: thresholdConfigSchema,
   settings: userSettingsSchema,
   session: monitoringSessionSchema.nullable(),

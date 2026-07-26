@@ -20,10 +20,11 @@ describe('user settings validation', () => {
     expect(result.ok).toBe(false);
   });
 
-  it('rejects enabling camera features, which do not exist yet', () => {
-    const result = parseWith(userSettingsUpdateSchema, { cameraFeaturesEnabled: true });
-    expect(result.ok).toBe(false);
-    expect(result.ok ? '' : result.error).toContain('not available');
+  it('accepts enabling camera features, now that blink monitoring exists', () => {
+    // Enabling the preference does not by itself open the camera: the operating
+    // system still has to grant permission, and the main process only allows
+    // the request while this setting is on.
+    expect(parseWith(userSettingsUpdateSchema, { cameraFeaturesEnabled: true }).ok).toBe(true);
   });
 
   it('allows explicitly disabling camera features', () => {

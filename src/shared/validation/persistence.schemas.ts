@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import {
   interventionSchema,
+  interventionTypeSchema,
+  isoTimestampSchema,
   persistedSessionSchema,
   symptomCheckInSchema,
   userSettingsSchema,
@@ -17,7 +19,23 @@ import {
  */
 
 /** Bump when the on-disk shape changes, and add a migration for it. */
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
+
+/**
+ * The intervention shape used by versions 1 and 2, before blink monitoring
+ * added a trigger code, a notification status, and snoozing.
+ */
+export const legacyInterventionSchema = z.object({
+  id: z.string().min(1),
+  sessionId: z.string().min(1),
+  type: interventionTypeSchema,
+  reason: z.string().min(1),
+  suggestedDurationSeconds: z.number().int().positive(),
+  deliveredAt: isoTimestampSchema,
+  respondedAt: isoTimestampSchema.nullable(),
+  response: z.enum(['pending', 'completed', 'dismissed', 'expired']),
+  postInterventionRating: z.number().int().min(0).max(10).nullable(),
+});
 
 /* --------------------------------------------------------------- version 1 */
 
@@ -44,14 +62,34 @@ export const v1DocumentSchema = z.object({
   schemaVersion: z.literal(1),
   settings: v1SettingsSchema.nullable(),
   sessions: z.array(v1SessionSchema),
-  interventions: z.array(interventionSchema),
+  interventions: z.array(legacyInterventionSchema),
   checkIns: z.array(symptomCheckInSchema),
 });
 
 /* --------------------------------------------------------------- version 2 */
 
+/**
+ * Version 2 predates blink monitoring: sessions carried no blink aggregates,
+ * interventions had no trigger code, notification status, or snooze, and the
+ * camera preference could not be enabled.
+ */
+export const v2SessionSchema = persistedSessionSchema.omit({
+  blinkCount: true,
+  validObservationSeconds: true,
+});
+
 export const v2DocumentSchema = z.object({
   schemaVersion: z.literal(2),
+  settings: userSettingsSchema,
+  sessions: z.array(v2SessionSchema),
+  interventions: z.array(legacyInterventionSchema),
+  checkIns: z.array(symptomCheckInSchema),
+});
+
+/* --------------------------------------------------------------- version 3 */
+
+export const v3DocumentSchema = z.object({
+  schemaVersion: z.literal(3),
   settings: userSettingsSchema,
   sessions: z.array(persistedSessionSchema),
   interventions: z.array(interventionSchema),
@@ -59,7 +97,7 @@ export const v2DocumentSchema = z.object({
 });
 
 /** The records the application works with, without the version marker. */
-export const persistedStateSchema = v2DocumentSchema.omit({ schemaVersion: true });
+export const persistedStateSchema = v3DocumentSchema.omit({ schemaVersion: true });
 
 /**
  * Just enough of any document to read its version before deciding what to do

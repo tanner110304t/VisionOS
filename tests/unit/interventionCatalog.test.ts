@@ -20,24 +20,23 @@ function workedFor(seconds: number): SessionRuntimeState {
  * what a policy can actually deliver, or the application overstates itself.
  */
 describe('the catalog only claims what a policy can deliver', () => {
-  it('marks exactly one type as implemented', () => {
-    expect(implementedInterventionTypes()).toEqual(['distance-viewing-reset']);
+  it('marks the blink reset implemented now that blink activity is observed', () => {
+    expect(interventionCatalog['voluntary-blink-reset'].implemented).toBe(true);
   });
 
-  it('does not claim the movement break is implemented, since nothing delivers it', () => {
-    expect(interventionCatalog['short-movement-break'].implemented).toBe(false);
-  });
-
-  it('marks every camera-dependent suggestion as not implemented', () => {
-    const cameraDependent: InterventionType[] = [
-      'voluntary-blink-reset',
-      'viewing-distance-correction',
-      'posture-reset',
-      'display-legibility-suggestion',
-    ];
-    for (const type of cameraDependent) {
+  it('still marks suggestions with no supporting sensor as not implemented', () => {
+    const unsupported: InterventionType[] = ['posture-reset', 'display-legibility-suggestion'];
+    for (const type of unsupported) {
       expect(interventionCatalog[type].implemented).toBe(false);
     }
+  });
+
+  it('does not claim to measure physical viewing distance', () => {
+    // The suggestion is educational; implying a measurement would be a claim
+    // the product cannot support.
+    expect(interventionCatalog['viewing-distance-correction'].instruction).toContain(
+      'Nothing here measures your actual distance',
+    );
   });
 
   it('only ever emits a type the catalog marks as implemented', () => {
@@ -56,6 +55,7 @@ describe('the catalog only claims what a policy can deliver', () => {
       thresholds: testThresholds,
       pendingIntervention: null,
       lastDeliveredAt: null,
+      blink: { blinksPerMinute: null, secondsSinceLastBlink: null, validObservationSeconds: 0 },
       now: START_TIME,
     });
 

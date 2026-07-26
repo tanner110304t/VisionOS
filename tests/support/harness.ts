@@ -1,4 +1,5 @@
 import { expect } from 'vitest';
+import type { ThresholdConfig } from '@shared/contracts/ipc';
 import type { PersistedState } from '@shared/types/domain';
 import type { Result } from '@shared/types/result';
 import { createFixedClock } from '@core/domain/clock';
@@ -23,6 +24,9 @@ export interface Harness {
 export interface HarnessOptions {
   initialState?: PersistedState;
   mockSensorsEnabled?: boolean;
+  cameraFeaturesAvailable?: boolean;
+  /** Lets a test isolate one rule by pushing the others out of reach. */
+  thresholds?: Partial<ThresholdConfig>;
 }
 
 export function createHarness(options: HarnessOptions = {}): Harness {
@@ -38,12 +42,13 @@ export function createHarness(options: HarnessOptions = {}): Harness {
     activityMonitor: activity,
     policy: new NearWorkInterventionPolicy(),
     notifications,
-    thresholds: testThresholds,
+    thresholds: { ...testThresholds, ...options.thresholds },
     environment: {
       appVersion: '0.1.0-test',
       platform: 'test',
       isDevelopment: true,
       mockSensorsEnabled: options.mockSensorsEnabled ?? false,
+      cameraFeaturesAvailable: options.cameraFeaturesAvailable ?? true,
     },
   });
 

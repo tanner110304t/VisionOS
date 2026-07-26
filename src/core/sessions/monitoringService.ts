@@ -1,4 +1,9 @@
-import type { AppSnapshot, ThresholdConfig } from '@shared/contracts/ipc';
+import type {
+  AppSnapshot,
+  BlinkMetrics,
+  CameraState,
+  ThresholdConfig,
+} from '@shared/contracts/ipc';
 import type {
   Intervention,
   InterventionResponseInput,
@@ -30,6 +35,7 @@ import { applyRetention } from '@core/privacy/retention';
 import { evaluateLoads } from '@core/scoring';
 import type { ActivityMonitor, NotificationAdapter } from '@core/sensors';
 import {
+  applyBlinkObservation,
   applyTick,
   endSession,
   isOpenSession,
@@ -41,8 +47,45 @@ import {
   totalTrackedSeconds,
   type SessionRuntimeState,
 } from '@core/sessions/sessionState';
+import {
+  createBlinkMetricsState,
+  defaultBlinkMetricsConfig,
+  recordObservation,
+  summariseBlinkMetrics,
+  type BlinkMetricsState,
+  type SignalState,
+} from '@core/vision/blinkMetrics';
+import { blinkObservationInputSchema, cameraStateSchema } from '@shared/validation/ipc.schemas';
 
 const RECENT_RECORD_LIMIT = 20;
+
+/** How long a snoozed suggestion stays out of the way. */
+const SNOOZE_SECONDS = 5 * 60;
+
+/**
+ * Collapses the camera pipeline's state into the smaller vocabulary the metrics
+ * layer reasons about. Every state that is not actively tracking a face counts
+ * as no usable signal, which is what keeps absence out of the denominator.
+ */
+function toSignalState(camera: CameraState): SignalState {
+  switch (camera) {
+    case 'tracking':
+      return 'tracking';
+    case 'no-face':
+      return 'no-face';
+    case 'poor-signal':
+      return 'poor-signal';
+    case 'starting':
+      return 'starting';
+    case 'disabled':
+    case 'permission-denied':
+    case 'no-camera':
+    case 'camera-busy':
+    case 'model-unavailable':
+    case 'initialisation-failed':
+      return 'camera-off';
+  }
+}
 
 /**
  * `Partial<T>` under `exactOptionalPropertyTypes` forbids an explicit
@@ -88,6 +131,8 @@ export interface MonitoringEnvironment {
   platform: string;
   isDevelopment: boolean;
   mockSensorsEnabled: boolean;
+  /** True when the local model and WASM assets are actually present. */
+  cameraFeaturesAvailable: boolean;
 }
 
 export interface MonitoringServiceDependencies {
@@ -137,6 +182,11 @@ export class MonitoringService {
   private lastTickAt: Date | null = null;
   private lastCheckpointAt: Date | null = null;
   private lastDeliveredAt: string | null = null;
+
+  /** Live camera pipeline state, reported by the renderer. Never persisted. */
+  private cameraState: CameraState = 'disabled';
+  /** Rolling blink window. Rebuilt per session; only aggregates are persisted. */
+  private blinkMetrics: BlinkMetricsState = createBlinkMetricsState();
 
   /** Set when stored data is unreadable. Blocks writes until data is deleted. */
   private storageError: string | null = null;
@@ -190,6 +240,25 @@ export class MonitoringService {
 
   deleteAllData(): Promise<Result<AppSnapshot>> {
     return this.queue.run(() => this.deleteAllDataInternal());
+  }
+
+  /**
+   * Accepts an aggregate blink observation from the renderer's camera
+   * pipeline. Only counts and durations arrive here — the contract has no field
+   * that could carry an image or a landmark, and the payload is validated
+   * before it reaches any state.
+   */
+  reportBlinkObservation(input: unknown): Promise<Result<AppSnapshot>> {
+    return this.queue.run(() => this.reportBlinkObservationInternal(input));
+  }
+
+  reportCameraState(state: unknown): Promise<Result<AppSnapshot>> {
+    return this.queue.run(() => this.reportCameraStateInternal(state));
+  }
+
+  /** Sends a notification the user asked for, to prove delivery works. */
+  sendTestNotification(): Promise<Result<AppSnapshot>> {
+    return this.queue.run(() => this.sendTestNotificationInternal());
   }
 
   shutdown(): Promise<Result<void>> {
@@ -334,6 +403,9 @@ export class MonitoringService {
     this.lastCheckpointAt = now;
     this.lastDeliveredAt = null;
     this.pendingIntervention = null;
+    // Blink figures are per-session; carrying the previous session's window
+    // forward would attribute its blinks to this one.
+    this.blinkMetrics = createBlinkMetricsState();
     return ok(this.emit());
   }
 
@@ -424,6 +496,7 @@ export class MonitoringService {
     this.pendingIntervention = null;
     this.lastTickAt = null;
     this.lastCheckpointAt = null;
+    this.blinkMetrics = createBlinkMetricsState();
     return ok(this.emit());
   }
 
@@ -516,10 +589,18 @@ export class MonitoringService {
     }
 
     const now = this.deps.clock.now();
+    // Snoozing sets a time to come back, which is what makes it different from
+    // dismissing: the suggestion is deferred, not refused.
+    const snoozedUntil =
+      request.response === 'snoozed'
+        ? toIsoTimestamp(new Date(now.getTime() + SNOOZE_SECONDS * 1000))
+        : null;
+
     const updated: Intervention = {
       ...target,
       response: request.response,
       respondedAt: toIsoTimestamp(now),
+      snoozedUntil,
       postInterventionRating: request.postInterventionRating,
     };
     const interventions = this.interventions.map((item) =>
@@ -609,6 +690,64 @@ export class MonitoringService {
     return ok(undefined);
   }
 
+  /* --------------------------------------------------------------- camera */
+
+  private reportBlinkObservationInternal(input: unknown): Promise<Result<AppSnapshot>> {
+    const parsed = parseWith(blinkObservationInputSchema, input);
+    if (!parsed.ok) {
+      return Promise.resolve(err(parsed.error));
+    }
+    const observation = parsed.value;
+    const now = this.deps.clock.now();
+
+    this.cameraState = observation.cameraState;
+    this.blinkMetrics = recordObservation(this.blinkMetrics, {
+      timestampMs: now.getTime(),
+      validMs: observation.validObservationMs,
+      blinks: observation.blinkDelta,
+    });
+
+    // Blink aggregates ride along with the next session checkpoint rather than
+    // forcing a write of their own: they arrive every second or so, and writing
+    // each one would defeat the point of a bounded checkpoint cadence.
+    if (this.runtime !== null) {
+      this.runtime = applyBlinkObservation(this.runtime, {
+        blinkDelta: observation.blinkDelta,
+        validObservationMs: observation.validObservationMs,
+      });
+    }
+
+    return Promise.resolve(ok(this.emit()));
+  }
+
+  private reportCameraStateInternal(state: unknown): Promise<Result<AppSnapshot>> {
+    const parsed = parseWith(cameraStateSchema, state);
+    if (!parsed.ok) {
+      return Promise.resolve(err(parsed.error));
+    }
+    this.cameraState = parsed.value;
+    return Promise.resolve(ok(this.emit()));
+  }
+
+  private sendTestNotificationInternal(): Promise<Result<AppSnapshot>> {
+    const delivery = this.deps.notifications.notify({
+      title: 'Vision Workload notifications are working',
+      body: 'This is what a suggestion will look like.',
+    });
+
+    if (delivery === 'unsupported') {
+      return Promise.resolve(
+        err('This system does not support desktop notifications. Suggestions stay in the window.'),
+      );
+    }
+    if (delivery === 'failed') {
+      return Promise.resolve(
+        err('The notification could not be shown. Suggestions will still appear in the window.'),
+      );
+    }
+    return Promise.resolve(ok(this.emit()));
+  }
+
   /* ---------------------------------------------------------------- tick */
 
   private async tickInternal(): Promise<Result<AppSnapshot>> {
@@ -646,6 +785,7 @@ export class MonitoringService {
       thresholds: this.deps.thresholds,
       pendingIntervention: this.pendingIntervention,
       lastDeliveredAt: this.lastDeliveredAt,
+      blink: this.currentBlinkSignal(now),
       now,
     });
 
@@ -657,10 +797,14 @@ export class MonitoringService {
             sessionId: advanced.session.id,
             type: suggestion.type,
             reason: suggestion.reason,
+            trigger: suggestion.trigger,
             suggestedDurationSeconds: suggestion.suggestedDurationSeconds,
             deliveredAt: toIsoTimestamp(now),
             respondedAt: null,
             response: 'pending',
+            // Recorded as not attempted until delivery is actually tried, below.
+            notificationStatus: 'not-attempted',
+            snoozedUntil: null,
             postInterventionRating: null,
           };
 
@@ -705,14 +849,94 @@ export class MonitoringService {
 
       // Passive mode keeps everything inside the window. Only assist mode is
       // allowed to interrupt with a system notification.
-      if (this.settings.interventionMode === 'assist' && this.settings.notificationsEnabled) {
+      const mayNotify =
+        this.settings.interventionMode === 'assist' && this.settings.notificationsEnabled;
+
+      if (mayNotify) {
         const definition = definitionFor(newIntervention.type);
-        this.deps.notifications.notify({ title: definition.title, body: definition.instruction });
+        const delivery = this.deps.notifications.notify({
+          title: definition.title,
+          body: newIntervention.reason,
+          interventionId: newIntervention.id,
+        });
+        // The outcome of delivery is recorded on the intervention. A failed or
+        // unsupported notification leaves the suggestion in place — only the
+        // desktop nudge is missing, and that fact is not hidden.
+        await this.recordNotificationStatus(newIntervention, delivery);
       }
+
       this.deps.onInterventionDelivered?.(newIntervention);
     }
 
     return ok(this.emit());
+  }
+
+  /**
+   * Persists how delivery went. Best-effort by design: the suggestion is
+   * already saved and visible, so failing to record the notification outcome
+   * must not undo it. The failure surfaces as a storage warning instead.
+   */
+  private async recordNotificationStatus(
+    intervention: Intervention,
+    status: 'delivered' | 'unsupported' | 'failed',
+  ): Promise<void> {
+    const updated: Intervention = { ...intervention, notificationStatus: status };
+    const interventions = this.interventions.map((item) =>
+      item.id === updated.id ? updated : item,
+    );
+
+    const persisted = await this.persistAndCommit({ interventions });
+    if (!persisted.ok) {
+      this.storageWarning = `A suggestion was shown but its delivery record could not be saved: ${persisted.error}`;
+      return;
+    }
+    if (this.pendingIntervention?.id === updated.id) {
+      this.pendingIntervention = updated;
+    }
+  }
+
+  /**
+   * The live blink figures for the UI.
+   *
+   * Note this reports the *summary's* signal reasoning, so the renderer never
+   * has to decide for itself whether a number is trustworthy.
+   */
+  private buildBlinkMetrics(now: Date): BlinkMetrics {
+    const summary = summariseBlinkMetrics(
+      this.blinkMetrics,
+      now.getTime(),
+      toSignalState(this.cameraState),
+    );
+
+    return {
+      sessionBlinkCount: this.runtime?.blinkCount ?? summary.sessionBlinkCount,
+      blinksPerMinute: summary.blinksPerMinute,
+      rateUnavailableReason: summary.rateUnavailableReason,
+      validObservationSeconds: Math.floor((this.runtime?.validObservationMs ?? 0) / 1000),
+      secondsSinceLastBlink:
+        summary.msSinceLastBlink === null ? null : Math.floor(summary.msSinceLastBlink / 1000),
+      windowSeconds: Math.floor(defaultBlinkMetricsConfig.windowMs / 1000),
+      stale: summary.stale,
+    };
+  }
+
+  /** The blink figures the rules may use, or nulls when nothing is trustworthy. */
+  private currentBlinkSignal(now: Date): {
+    blinksPerMinute: number | null;
+    secondsSinceLastBlink: number | null;
+    validObservationSeconds: number;
+  } {
+    const summary = summariseBlinkMetrics(
+      this.blinkMetrics,
+      now.getTime(),
+      toSignalState(this.cameraState),
+    );
+    return {
+      blinksPerMinute: summary.blinksPerMinute,
+      secondsSinceLastBlink:
+        summary.msSinceLastBlink === null ? null : Math.floor(summary.msSinceLastBlink / 1000),
+      validObservationSeconds: Math.floor((this.runtime?.validObservationMs ?? 0) / 1000),
+    };
   }
 
   /* ------------------------------------------------------- commit plumbing */
@@ -784,7 +1008,9 @@ export class MonitoringService {
       platform: this.deps.environment.platform,
       isDevelopment: this.deps.environment.isDevelopment,
       mockSensorsEnabled: this.deps.environment.mockSensorsEnabled,
-      cameraFeaturesAvailable: false,
+      cameraFeaturesAvailable: this.deps.environment.cameraFeaturesAvailable,
+      cameraState: this.cameraState,
+      blinkMetrics: this.buildBlinkMetrics(now),
       thresholds: this.deps.thresholds,
       settings: { ...this.settings },
       session: this.runtime === null ? null : { ...this.runtime.session },

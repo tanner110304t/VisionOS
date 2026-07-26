@@ -21,6 +21,36 @@ export interface SessionRuntimeState {
   currentIdleRunSeconds: number;
   /** Guards against crediting the same idle stretch as several breaks. */
   breakCreditedForCurrentIdleRun: boolean;
+  /** Completed blinks observed this session. Zero without a camera. */
+  blinkCount: number;
+  /** Milliseconds during which a usable face signal actually existed. */
+  validObservationMs: number;
+}
+
+export interface BlinkObservation {
+  blinkDelta: number;
+  validObservationMs: number;
+}
+
+/**
+ * Folds an aggregate blink observation into the session.
+ *
+ * Only counts and durations arrive here; per-sample openness values never leave
+ * the renderer's detector. Observations are ignored unless the session is
+ * actively running, so a paused session cannot accumulate blink time.
+ */
+export function applyBlinkObservation(
+  state: SessionRuntimeState,
+  observation: BlinkObservation,
+): SessionRuntimeState {
+  if (state.session.status !== 'active') {
+    return state;
+  }
+  return {
+    ...state,
+    blinkCount: state.blinkCount + Math.max(0, observation.blinkDelta),
+    validObservationMs: state.validObservationMs + Math.max(0, observation.validObservationMs),
+  };
 }
 
 export interface StartSessionParams {
@@ -48,6 +78,8 @@ export function startSession(params: StartSessionParams): SessionRuntimeState {
     longestContinuousNearWorkSeconds: 0,
     currentIdleRunSeconds: 0,
     breakCreditedForCurrentIdleRun: false,
+    blinkCount: 0,
+    validObservationMs: 0,
   };
 }
 
@@ -115,6 +147,8 @@ export function toPersistedSession(
     currentIdleRunSeconds: state.currentIdleRunSeconds,
     breakCreditedForCurrentIdleRun: state.breakCreditedForCurrentIdleRun,
     checkpointedAt: toIsoTimestamp(checkpointedAt),
+    blinkCount: state.blinkCount,
+    validObservationSeconds: Math.floor(state.validObservationMs / 1000),
   };
 }
 

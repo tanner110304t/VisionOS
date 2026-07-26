@@ -69,7 +69,8 @@ describe('migrating version 1 to the current version', () => {
     if (!result.ok) return;
 
     expect(result.value.migrated).toBe(true);
-    expect(result.value.appliedSteps).toEqual(['1->2']);
+    // A version 1 document is carried through every intervening step.
+    expect(result.value.appliedSteps).toEqual(['1->2', '2->3']);
     expect(result.value.state.sessions).toHaveLength(1);
     expect(result.value.state.interventions).toHaveLength(1);
     expect(result.value.state.checkIns).toHaveLength(1);
@@ -134,6 +135,71 @@ describe('migrating version 1 to the current version', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.state.settings).toEqual(defaultUserSettings);
+  });
+});
+
+describe('migrating version 2 to version 3', () => {
+  /** A version 2 document: no blink aggregates, no intervention lifecycle. */
+  function v2Document(): Record<string, unknown> {
+    const v1 = v1Document();
+    const migratedFromV1 = migrateToCurrent(v1, defaultUserSettings);
+    if (!migratedFromV1.ok) throw new Error('fixture setup failed');
+
+    return {
+      schemaVersion: 2,
+      settings: migratedFromV1.value.state.settings,
+      sessions: migratedFromV1.value.state.sessions.map((session) => {
+        const { blinkCount: _b, validObservationSeconds: _v, ...rest } = session;
+        return rest;
+      }),
+      interventions: migratedFromV1.value.state.interventions.map((intervention) => {
+        const { trigger: _t, notificationStatus: _n, snoozedUntil: _s, ...rest } = intervention;
+        return rest;
+      }),
+      checkIns: migratedFromV1.value.state.checkIns,
+    };
+  }
+
+  it('adds blink aggregates as zero rather than inventing observations', () => {
+    const result = migrateToCurrent(v2Document(), defaultUserSettings);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    // Nothing was observing before this version, so zero is the truth.
+    expect(result.value.state.sessions[0]?.blinkCount).toBe(0);
+    expect(result.value.state.sessions[0]?.validObservationSeconds).toBe(0);
+  });
+
+  it('attributes existing suggestions to the only rule that could have made them', () => {
+    const result = migrateToCurrent(v2Document(), defaultUserSettings);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.state.interventions[0]?.trigger).toBe('continuous-near-work');
+  });
+
+  it('records that no notification was attempted for older suggestions', () => {
+    const result = migrateToCurrent(v2Document(), defaultUserSettings);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.state.interventions[0]?.notificationStatus).toBe('not-attempted');
+    expect(result.value.state.interventions[0]?.snoozedUntil).toBeNull();
+  });
+
+  it('preserves the records that already existed', () => {
+    const result = migrateToCurrent(v2Document(), defaultUserSettings);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.value.state.sessions[0]?.id).toBe('session-1');
+    expect(result.value.state.checkIns[0]?.optionalNotes).toBe('kept');
+    expect(result.value.state.settings.interventionMode).toBe('assist');
+  });
+
+  it('applies only the one step from version 2', () => {
+    const result = migrateToCurrent(v2Document(), defaultUserSettings);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.appliedSteps).toEqual(['2->3']);
   });
 });
 

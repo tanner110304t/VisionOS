@@ -57,6 +57,14 @@ export const persistedSessionSchema = monitoringSessionSchema.extend({
   currentIdleRunSeconds: z.number().int().nonnegative(),
   breakCreditedForCurrentIdleRun: z.boolean(),
   checkpointedAt: isoTimestampSchema,
+  /**
+   * Aggregate blink observations for the session. Counts and durations only —
+   * never per-sample values, and nothing from which facial geometry could be
+   * reconstructed. Zero when the camera was never enabled.
+   */
+  blinkCount: z.number().int().nonnegative(),
+  /** Seconds during which a usable face signal actually existed. */
+  validObservationSeconds: z.number().int().nonnegative(),
 });
 
 /* ----------------------------------------------------------------- settings */
@@ -90,17 +98,14 @@ export const userSettingsSchema = z.object({
  * updatable here — they record that something was shown to the user, so they
  * are set by the flows that show it and cleared only by deleting all data.
  *
- * Camera features are not implemented. Accepting `cameraFeaturesEnabled: true`
- * would let the UI advertise a capability that does not exist, so the boundary
- * rejects it rather than silently ignoring it.
+ * `cameraFeaturesEnabled` is now a real, user-controlled preference: blink
+ * monitoring exists, so the boundary accepts it being turned on. Enabling it
+ * does not by itself open the camera — the operating system still has to grant
+ * permission, and the main process only allows the request while this is true.
  */
 export const userSettingsUpdateSchema = userSettingsSchema
   .omit({ onboardingCompletedAt: true, closeToTrayNoticeShown: true })
-  .partial()
-  .refine((update) => update.cameraFeaturesEnabled !== true, {
-    message: 'Camera features are not available in this version.',
-    path: ['cameraFeaturesEnabled'],
-  });
+  .partial();
 
 /* ------------------------------------------------------------- symptom data */
 
@@ -151,23 +156,57 @@ export const interventionTypeSchema = z.enum([
   'display-legibility-suggestion',
 ]);
 
-export const interventionResponseSchema = z.enum(['pending', 'completed', 'dismissed', 'expired']);
+export const interventionResponseSchema = z.enum([
+  'pending',
+  'completed',
+  'dismissed',
+  'snoozed',
+  'expired',
+]);
+
+/**
+ * Why a suggestion fired, as a machine-readable code alongside the sentence
+ * shown to the user. Recorded so intervention history can be reviewed without
+ * re-parsing prose.
+ */
+export const interventionTriggerSchema = z.enum([
+  'continuous-near-work',
+  'low-blink-activity',
+  'long-time-since-blink',
+]);
+
+/**
+ * Whether the desktop notification for this suggestion actually went out.
+ * Deliberately separate from `response`: a delivered notification says nothing
+ * about whether the user did anything, and an undelivered one must not hide the
+ * suggestion.
+ */
+export const notificationStatusSchema = z.enum([
+  'not-attempted',
+  'delivered',
+  'unsupported',
+  'failed',
+]);
 
 export const interventionSchema = z.object({
   id: z.string().min(1),
   sessionId: z.string().min(1),
   type: interventionTypeSchema,
   reason: z.string().min(1),
+  trigger: interventionTriggerSchema,
   suggestedDurationSeconds: z.number().int().positive(),
   deliveredAt: isoTimestampSchema,
   respondedAt: isoTimestampSchema.nullable(),
   response: interventionResponseSchema,
+  notificationStatus: notificationStatusSchema,
+  /** Set when the user snoozes; the suggestion may return after this. */
+  snoozedUntil: isoTimestampSchema.nullable(),
   postInterventionRating: z.number().int().min(0).max(10).nullable(),
 });
 
 export const interventionResponseInputSchema = z.object({
   interventionId: z.string().min(1),
-  response: z.enum(['completed', 'dismissed']),
+  response: z.enum(['completed', 'dismissed', 'snoozed']),
   postInterventionRating: z.number().int().min(0).max(10).nullable(),
 });
 

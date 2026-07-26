@@ -94,10 +94,24 @@ export interface DisplaySettingsAdapter {
 export interface NotificationRequest {
   title: string;
   body: string;
+  /**
+   * Set when the notification represents a suggestion, so clicking it can open
+   * that suggestion rather than just raising the window.
+   */
+  interventionId?: string;
 }
+
+/**
+ * What actually happened when delivery was attempted.
+ *
+ * Reported back rather than swallowed, because "we showed the user a desktop
+ * notification" and "we tried to" are different facts, and the record must not
+ * claim the first when only the second is true.
+ */
+export type NotificationDelivery = 'delivered' | 'unsupported' | 'failed';
 
 /** Delivers a system notification, subject to the user's notification setting. */
 export interface NotificationAdapter {
   readonly status: SensorStatus;
-  notify(request: NotificationRequest): void;
+  notify(request: NotificationRequest): NotificationDelivery;
 }
