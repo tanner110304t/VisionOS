@@ -18,7 +18,7 @@ export function App(): React.JSX.Element {
 
   // Owns the camera for exactly as long as a session is active and the user has
   // opted in. Declared before any early return so the hook order is stable.
-  useBlinkPipeline(snapshot);
+  const diagnostics = useBlinkPipeline(snapshot);
 
   if (status === 'unavailable') {
     return (
@@ -108,7 +108,7 @@ export function App(): React.JSX.Element {
           </div>
         )}
 
-        {route === 'dashboard' ? <DashboardScreen /> : null}
+        {route === 'dashboard' ? <DashboardScreen diagnostics={diagnostics} /> : null}
         {route === 'check-in' ? <CheckInScreen /> : null}
         {route === 'settings' ? <SettingsScreen /> : null}
       </main>

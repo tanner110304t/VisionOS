@@ -83,6 +83,7 @@ export interface AppActions {
   submitCheckIn: (input: SymptomCheckInInput) => Promise<ActionOutcome>;
   respondToIntervention: (input: InterventionResponseInput) => Promise<ActionOutcome>;
   deleteAllData: () => Promise<ActionOutcome>;
+  sendTestNotification: () => Promise<ActionOutcome>;
 }
 
 export interface AppContextValue extends AppState {
@@ -156,6 +157,7 @@ export function AppStateProvider({ children }: { children: ReactNode }): React.J
         submitCheckIn: unavailable,
         respondToIntervention: unavailable,
         deleteAllData: unavailable,
+        sendTestNotification: unavailable,
       };
     }
 
@@ -183,6 +185,7 @@ export function AppStateProvider({ children }: { children: ReactNode }): React.J
       submitCheckIn: (input) => run(() => api.submitCheckIn(input)),
       respondToIntervention: (input) => run(() => api.respondToIntervention(input)),
       deleteAllData: () => run(() => api.deleteAllData()),
+      sendTestNotification: () => run(() => api.sendTestNotification()),
     };
   }, [api, applyResult]);
 

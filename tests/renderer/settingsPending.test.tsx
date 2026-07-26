@@ -146,10 +146,25 @@ describe('mutating controls are disabled while an action is pending', () => {
     expect(after instanceof HTMLInputElement && after.checked).toBe(true);
   });
 
-  it('keeps the camera toggle disabled regardless of pending state', async () => {
-    const api = createFakeApi(makeSnapshot());
+  it('keeps blink monitoring unavailable when the detection files are missing', async () => {
+    const api = createFakeApi(makeSnapshot({ cameraFeaturesAvailable: false }));
     await openSettings(api);
 
-    expect(control(/camera features/i).hasAttribute('disabled')).toBe(true);
+    // The toggle exists but cannot be turned on, because the capability is
+    // genuinely absent rather than merely switched off.
+    expect(control(/blink monitoring/i).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('allows blink monitoring to be turned on when the files are installed', async () => {
+    const api = createFakeApi(makeSnapshot({ cameraFeaturesAvailable: true }));
+    await openSettings(api);
+
+    const toggle = control(/blink monitoring/i);
+    expect(toggle.hasAttribute('disabled')).toBe(false);
+    toggle.click();
+
+    await waitFor(() => {
+      expect(api.calls).toContain('updateSettings');
+    });
   });
 });
