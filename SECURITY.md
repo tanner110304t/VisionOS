@@ -75,8 +75,26 @@ No feature in this version needs a permission, so a request means something is
 wrong. This is verified at runtime: launching the app logs denials for `media`,
 `geolocation`, and `web-app-installation` probes made by Chromium at startup.
 
-**The camera is denied here, not merely unused.** Even if renderer code called
-`getUserMedia`, it would be refused by the main process.
+**The camera is gated here, not merely in the UI.** `media` is granted only
+while the user's own camera-monitoring setting is on and the bundled model
+assets are present. With the setting off, renderer code calling `getUserMedia`
+is refused by the main process. Every other permission is still denied outright.
+
+### Content Security Policy changes for local inference
+
+Two directives were widened, both minimally:
+
+- `script-src` gains **`'wasm-unsafe-eval'`**, which is the narrow grant that
+  exists precisely so WebAssembly does not require `unsafe-eval`. It does not
+  permit `eval` of JavaScript. `unsafe-eval` remains forbidden.
+- `connect-src` moves from `'none'` to **`'self'`**, so the landmark runtime can
+  fetch its own bundled WASM and model. No remote origin is permitted.
+
+In production the renderer is served over a custom `app://` scheme registered as
+standard and secure, reading only from the build output directory and refusing
+any path that escapes it. This exists because Chromium blocks `fetch()` on
+`file://`, and the alternative would have been relaxing `webSecurity` — which was
+not done.
 
 ## Content Security Policy
 

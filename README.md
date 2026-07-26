@@ -32,10 +32,17 @@ is deliberately not the finished product.
 - Onboarding that states the product boundary before anything is observed.
 - A tray menu showing current status, with Quit that genuinely stops monitoring.
 
+- **Optional local blink monitoring.** With your explicit opt-in, the webcam is
+  used on this device to count blinks and report a confidence-aware rate. Frames
+  and face landmarks never leave the renderer and are never written anywhere.
+- Native desktop notifications that arrive while the window is hidden, with
+  click-to-open, and an outcome recorded per suggestion.
+
 **What is deliberately absent**
 
-- Any computer vision. No camera is opened and no camera code exists.
-- Blink Load and Ergonomic Load, which report `unavailable` and explain why.
+- Ergonomic Load, which reports `unavailable` and explains why.
+- Any measurement of physical viewing distance, gaze, pupils, or eye health.
+- Incomplete-blink classification, which ordinary webcams cannot support reliably.
 - Packaging into an installer (see [Building](#build)).
 - End-to-end tests (approach documented in [CONTRIBUTING.md](CONTRIBUTING.md)).
 
@@ -76,7 +83,12 @@ added — or removed — without touching the domain, IPC, or UI. Full detail in
 git clone <repository-url>
 cd vision-workload-desktop
 npm install
+npm run setup:vision   # copies the MediaPipe runtime, downloads the 3.6 MB model
 ```
+
+`npm run setup:vision` is required for blink monitoring. Without it the
+application still runs — it reports that the detection files are missing and
+works as a time-based break reminder.
 
 `npm install` downloads the Electron binary (~100 MB) on first run.
 

@@ -65,16 +65,31 @@ working time from break time. It carries no content.
 
 ## Camera opt-in
 
-Camera features are **not implemented**. In this version:
+Blink monitoring is **implemented and optional**. It is off until the user turns
+it on, and these rules are enforced, not merely intended:
 
-- No camera code exists anywhere in the repository.
-- Camera permission requests are **denied at the Electron session level**, so
-  even a compromised renderer calling `getUserMedia` would be refused.
-- The settings toggle is disabled in the UI _and_ the IPC schema rejects
-  `cameraFeaturesEnabled: true`, so the contract cannot advertise a capability
-  the code does not have.
+- The camera opens only when the user has enabled camera monitoring **and** a
+  session is actively running. Pausing, ending, quitting, or turning the setting
+  off stops the tracks and releases the device.
+- Camera permission is **denied at the Electron session level** unless that
+  setting is on, so a compromised renderer calling `getUserMedia` is refused by
+  the main process rather than by renderer code.
+- Everything image-shaped stays inside the renderer. The IPC contract that
+  carries camera output has exactly four numeric fields — a blink delta, valid
+  observation milliseconds, elapsed milliseconds, and a state enum. It has no
+  field capable of holding an image, a landmark array, or a per-sample value,
+  and the payload is schema-validated on arrival.
+- The model runs entirely on this device from bundled files. Nothing is uploaded,
+  and no model is downloaded at run time.
 
-When camera features are eventually built, these rules are binding
+**Persisted from camera monitoring:** a per-session blink count and a per-session
+count of seconds during which a face was actually visible. That is all.
+
+**Never persisted and never sent anywhere:** frames, face crops, landmark
+arrays, blendshape vectors, per-sample openness values, or anything from which
+facial geometry could be reconstructed.
+
+The binding rules for this and any future camera work
 ([`src/infrastructure/camera/README.md`](../src/infrastructure/camera/README.md)):
 
 1. **Separate opt-in.** Enabling monitoring must never imply enabling the camera.
