@@ -11,10 +11,11 @@ export default defineConfig({
     },
   },
   test: {
-    // Every unit test targets pure domain logic or Node-side infrastructure.
-    // No DOM environment is pulled in on purpose: rendering static text is not a test.
+    // Domain and infrastructure tests run in Node. The few renderer tests that
+    // need a DOM opt in per file with `@vitest-environment jsdom`, so a browser
+    // environment is never paid for by the suites that do not need one.
     environment: 'node',
-    include: ['tests/**/*.test.ts'],
+    include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
     restoreMocks: true,
   },
 });
