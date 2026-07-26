@@ -1,5 +1,7 @@
 import { LoadCard } from '@renderer/components/LoadCard';
 import { CameraStatusPanel } from '@renderer/features/camera/CameraStatusPanel';
+import { DetectorDiagnostics } from '@renderer/features/camera/DetectorDiagnostics';
+import type { PipelineDiagnostics } from '@renderer/features/camera/blinkPipeline';
 import { Panel } from '@renderer/components/Panel';
 import { describeThresholdMinutes, formatClockTime } from '@renderer/app/format';
 import { InterventionHistory } from '@renderer/features/interventions/InterventionHistory';
@@ -9,7 +11,11 @@ import { SessionSummaryPanel } from '@renderer/features/sessions/SessionSummaryP
 import { useAppContext } from '@renderer/hooks/useAppContext';
 import { useSnapshot } from '@renderer/hooks/useSnapshot';
 
-export function DashboardScreen(): React.JSX.Element {
+export function DashboardScreen({
+  diagnostics = null,
+}: {
+  diagnostics?: PipelineDiagnostics | null;
+}): React.JSX.Element {
   const snapshot = useSnapshot();
   const { navigate } = useAppContext();
   const mostRecentCheckIn = snapshot.recentCheckIns[0];
@@ -27,6 +33,8 @@ export function DashboardScreen(): React.JSX.Element {
       )}
 
       <CameraStatusPanel snapshot={snapshot} />
+
+      <DetectorDiagnostics diagnostics={diagnostics} isDevelopment={snapshot.isDevelopment} />
 
       <div className="grid-three">
         <LoadCard title="Blink Load" status={snapshot.loads.blink} />

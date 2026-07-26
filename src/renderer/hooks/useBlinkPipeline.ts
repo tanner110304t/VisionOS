@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AppSnapshot } from '@shared/contracts/ipc';
-import { BlinkPipeline } from '@renderer/features/camera/blinkPipeline';
+import { BlinkPipeline, type PipelineDiagnostics } from '@renderer/features/camera/blinkPipeline';
 
 /**
  * Runs the camera pipeline for exactly as long as it should be running.
@@ -9,8 +9,14 @@ import { BlinkPipeline } from '@renderer/features/camera/blinkPipeline';
  * a second one, and it is stopped on unmount so navigating away or reloading
  * releases the camera rather than leaving the indicator lit.
  */
-export function useBlinkPipeline(snapshot: AppSnapshot | null): void {
+export function useBlinkPipeline(snapshot: AppSnapshot | null): PipelineDiagnostics | null {
   const pipelineRef = useRef<BlinkPipeline | null>(null);
+  const [diagnostics, setDiagnostics] = useState<PipelineDiagnostics | null>(null);
+
+  // Diagnostics are collected only in development. In production the callback
+  // is never attached, so the values are not merely hidden — they are not
+  // produced, and no per-sample data is held in renderer state at all.
+  const collectDiagnostics = snapshot?.isDevelopment ?? false;
 
   // Monitoring runs only while a session is active and the user has switched
   // camera features on. Anything else — paused, ended, camera off, assets
@@ -34,6 +40,7 @@ export function useBlinkPipeline(snapshot: AppSnapshot | null): void {
       onStateChange: (state) => {
         void api.reportCameraState(state);
       },
+      ...(collectDiagnostics ? { onDiagnostics: setDiagnostics } : {}),
     });
 
     const pipeline = pipelineRef.current;
@@ -42,7 +49,10 @@ export function useBlinkPipeline(snapshot: AppSnapshot | null): void {
     } else if (!shouldRun && pipeline.isRunning()) {
       void pipeline.stop();
     }
-  }, [shouldRun]);
+    if (!shouldRun) {
+      setDiagnostics(null);
+    }
+  }, [shouldRun, collectDiagnostics]);
 
   // Releasing the camera on unmount is not optional: a hot reload or a window
   // teardown would otherwise leave the device held open.
@@ -52,4 +62,6 @@ export function useBlinkPipeline(snapshot: AppSnapshot | null): void {
       pipelineRef.current = null;
     };
   }, []);
+
+  return diagnostics;
 }
