@@ -8,7 +8,7 @@ import { useSnapshot } from '@renderer/hooks/useSnapshot';
 
 export function SettingsScreen(): React.JSX.Element {
   const snapshot = useSnapshot();
-  const { actions } = useAppContext();
+  const { actions, pending } = useAppContext();
   const { settings } = snapshot;
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -38,6 +38,7 @@ export function SettingsScreen(): React.JSX.Element {
           title="Enable monitoring"
           description="The master switch. Turning this off ends any running session immediately."
           checked={settings.monitoringEnabled}
+          disabled={pending}
           onChange={(checked) => {
             void actions.updateSettings({ monitoringEnabled: checked });
           }}
@@ -56,6 +57,7 @@ export function SettingsScreen(): React.JSX.Element {
           title="Launch at startup"
           description="Opens the application when you sign in. It still does not observe anything until you start a session."
           checked={settings.launchAtStartup}
+          disabled={pending}
           onChange={(checked) => {
             void actions.updateSettings({ launchAtStartup: checked });
           }}
@@ -64,6 +66,7 @@ export function SettingsScreen(): React.JSX.Element {
           title="System notifications"
           description="Only used in assist mode. Suggestions always appear in the window regardless."
           checked={settings.notificationsEnabled}
+          disabled={pending}
           onChange={(checked) => {
             void actions.updateSettings({ notificationsEnabled: checked });
           }}
@@ -81,6 +84,7 @@ export function SettingsScreen(): React.JSX.Element {
           <select
             id="intervention-mode"
             value={settings.interventionMode}
+            disabled={pending}
             onChange={(event) => {
               void actions.updateSettings({
                 interventionMode: event.target.value as InterventionMode,
@@ -100,6 +104,7 @@ export function SettingsScreen(): React.JSX.Element {
           <select
             id="intervention-intensity"
             value={settings.interventionIntensity}
+            disabled={pending}
             onChange={(event) => {
               void actions.updateSettings({
                 interventionIntensity: event.target.value as typeof settings.interventionIntensity,
@@ -117,6 +122,7 @@ export function SettingsScreen(): React.JSX.Element {
           <select
             id="working-distance"
             value={settings.preferredWorkingDistance}
+            disabled={pending}
             onChange={(event) => {
               void actions.updateSettings({
                 preferredWorkingDistance: event.target
@@ -140,6 +146,7 @@ export function SettingsScreen(): React.JSX.Element {
           <select
             id="retention"
             value={settings.dataRetentionPreference}
+            disabled={pending}
             onChange={(event) => {
               void actions.updateSettings({
                 dataRetentionPreference: event.target
@@ -153,8 +160,10 @@ export function SettingsScreen(): React.JSX.Element {
           </select>
           <div className="field__hint">
             {settings.dataRetentionPreference === 'session-only'
-              ? 'Nothing is written to disk. Stored history was removed as soon as you chose ' +
-                'this, and the current session stays in this window only until you quit.'
+              ? 'No session, suggestion, or check-in records are written to disk. Your app ' +
+                'settings are still stored locally so your preferences are remembered. Any ' +
+                'stored history was removed as soon as you chose this, and the current session ' +
+                'stays in this window only until you quit.'
               : settings.dataRetentionPreference === 'thirty-days'
                 ? 'Records older than 30 days are removed from disk straight away, and again ' +
                   'every time anything is saved.'
@@ -216,6 +225,7 @@ export function SettingsScreen(): React.JSX.Element {
             <button
               type="button"
               className="button button--danger"
+              disabled={pending}
               onClick={() => {
                 setConfirmingDelete(true);
               }}

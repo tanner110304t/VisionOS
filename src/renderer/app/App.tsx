@@ -2,6 +2,7 @@ import type { Route } from '@renderer/app/AppStateProvider';
 import { CheckInScreen } from '@renderer/features/check-in/CheckInScreen';
 import { DashboardScreen } from '@renderer/features/dashboard/DashboardScreen';
 import { OnboardingScreen } from '@renderer/features/onboarding/OnboardingScreen';
+import { StorageRecoveryScreen } from '@renderer/features/recovery/StorageRecoveryScreen';
 import { SettingsScreen } from '@renderer/features/settings/SettingsScreen';
 import { useAppContext } from '@renderer/hooks/useAppContext';
 
@@ -31,6 +32,12 @@ export function App(): React.JSX.Element {
         <p>Starting…</p>
       </div>
     );
+  }
+
+  // Checked before onboarding: while writes are blocked, completing onboarding
+  // would fail too, so recovery has to come first.
+  if (snapshot.storageError !== null) {
+    return <StorageRecoveryScreen detail={snapshot.storageError} />;
   }
 
   if (route === 'onboarding') {
@@ -75,20 +82,6 @@ export function App(): React.JSX.Element {
       </header>
 
       <main className="app-main">
-        {snapshot.storageError === null ? null : (
-          <div className="content-column">
-            <div className="notice notice--error" role="alert">
-              <strong>Your saved data could not be read, so nothing new is being saved.</strong>
-              <p>
-                The file has been left exactly as it is rather than overwritten. You can open
-                Settings and use Delete all local data to start fresh — that is the only action
-                available until this is resolved.
-              </p>
-              <p className="panel-note">Details: {snapshot.storageError}</p>
-            </div>
-          </div>
-        )}
-
         {snapshot.storageWarning === null ? null : (
           <div className="content-column">
             <div className="notice notice--error" role="alert">
