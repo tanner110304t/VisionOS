@@ -18,6 +18,25 @@ delete-all-data; tray; onboarding; 97 tests; CI.
 
 ---
 
+## Phase 1.5 — Foundation data integrity ✅ _complete_
+
+Hardening the shell before building anything on top of it. The audit found that
+retention did not actually govern the file, sessions could not be recovered, and
+mutations from the tick, IPC, and the tray could race each other.
+
+**Delivered:** one FIFO serialization boundary for every mutating operation, with
+tick coalescing; persist-before-commit on every operation, with an injected write
+failure tested at each one; a single versioned JSON document written atomically,
+with sequential migrations from the original four-file layout and a recoverable
+backup; retention enforced at load, on preference change, and before every write,
+covering sessions, interventions, and check-ins alike; allowlist-based deletion
+that cannot touch files the application does not own; bounded session
+checkpointing and deterministic reconciliation to an `interrupted` record;
+restart-persistent session summaries; typed success/failure in the renderer with
+visible, retryable errors; and truthful close-to-tray copy.
+
+---
+
 ## Phase 2 — Reliable OS activity tracking ⬅ _next_
 
 The current signal is raw idle time. It cannot tell reading from absence, and it
@@ -30,8 +49,9 @@ inherits that error, so this comes before any new sensing.
   is never counted as work.
 - Window focus and application **category** — never titles, URLs, or file names.
 - Input cadence rather than a binary idle flag, to distinguish reading from away.
-- Session recovery after a crash or forced restart.
 - Multi-display awareness through `DisplaySettingsAdapter`.
+
+Session recovery moved into Phase 1.5 and is done.
 
 **Exit condition:** across a full working day, recorded active time is within a
 few minutes of a manually kept log, and sleep/lock periods never appear as work.
@@ -53,6 +73,29 @@ Only once the timing is trustworthy is it worth asking what to do with it.
 
 **Exit condition:** a measurable difference in completion rate between at least
 two policies, from the user's own local data.
+
+### Design note: the intervention outcome model
+
+Deferred deliberately. The current `Intervention` record mixes the suggestion,
+the response, and a single optional rating, which is enough to show history but
+not enough to learn anything from. Rather than add half of a better model now and
+leave dangling fields, the redesign is recorded here and done in one piece:
+
+- **Immutable exposure context** captured when the suggestion fires — the load
+  states, continuous near-work time, time of day, and thresholds in force — so a
+  later analysis knows what the user was actually reacting to.
+- **Policy identity and version** on every record, so results from different
+  rules are never pooled by accident.
+- **A pre-rating** taken at delivery, since a post-rating alone cannot show change.
+- **A delayed post-rating**, requested some minutes after the response rather
+  than immediately, because the immediate answer mostly measures compliance.
+- **Timing**: delivered, responded, and completed as separate instants.
+- **Check-ins linked to interventions**, so a self-report can be attributed to a
+  window rather than floating free.
+
+None of this may be presented as evidence of physiological effect; it is response
+data about a suggestion, and [product-boundaries.md](product-boundaries.md)
+still applies.
 
 ---
 

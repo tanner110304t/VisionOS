@@ -21,7 +21,14 @@ is deliberately not the finished product.
 - Near-Work Load computed from a transparent, configurable rule.
 - A distance-viewing suggestion that fires past a threshold and records your response.
 - Symptom check-ins on a 0–10 self-report scale.
-- Local JSON storage with schema validation and a Delete All Local Data control.
+- A single versioned local JSON document, written atomically, with schema
+  validation, migrations, and a Delete All Local Data control.
+- Retention that genuinely governs the file, enforced at load, on preference
+  change, and before every write — not only at shutdown.
+- Sessions that are checkpointed while running and reconciled to an explicit
+  `interrupted` record after an unclean stop, without ever resuming by themselves.
+- One serialization boundary, so ticks, IPC commands, and tray actions cannot
+  race each other or lose updates.
 - Onboarding that states the product boundary before anything is observed.
 - A tray menu showing current status, with Quit that genuinely stops monitoring.
 
@@ -116,7 +123,7 @@ VW_MOCK_SENSORS=1 npm run dev                  # simulated Ergonomic Load, clear
 ## Test commands
 
 ```bash
-npm test              # 97 tests across 7 files
+npm test              # 186 tests across 13 files
 npm run test:watch
 ```
 
@@ -124,6 +131,12 @@ Tests target business rules, not rendered text: session transitions, duration
 accounting, near-work rule boundaries, intervention triggering and cooldowns,
 response handling, settings and check-in validation, retention, delete-all-data,
 and the IPC snapshot contract.
+
+They also cover the things that are easy to get quietly wrong: queue ordering and
+tick coalescing, ticks interleaving with user commands, an injected write failure
+at _every_ mutating operation, on-disk retention, migration from the original
+storage layout, and session reconciliation after an unclean stop. Interleavings
+are driven by deferred promises, never by sleeping.
 
 ## Build
 
@@ -185,7 +198,11 @@ signing identities that do not exist for this project. See
 4. **The camera is optional and absent.** No camera is opened in this version.
    Permission requests are denied at the Electron session level.
 5. **You can delete everything.** Settings has a control that removes all local
-   data, and retention can be set to discard records when the app closes.
+   data. Retention genuinely governs the file: `session-only` writes no records
+   to disk at all, and 30-day pruning happens at load, when you change the
+   setting, and before every write — never only at shutdown.
+6. **Closing the window hides the app to the tray**, so a running session
+   continues. Pause or End stops observation; Quit exits.
 
 Full detail: [docs/privacy-model.md](docs/privacy-model.md) and [SECURITY.md](SECURITY.md).
 
@@ -198,10 +215,13 @@ Full detail: [docs/privacy-model.md](docs/privacy-model.md) and [SECURITY.md](SE
   does not exist. They report that plainly rather than showing a number.
 - **Idle time is a proxy for attention.** Reading a long document without touching
   the keyboard is counted as a break. This is a known weakness of the signal.
-- **Session state is not restored across restarts.** An interrupted session is
-  saved but not resumed; a new session starts fresh.
-- **`session-only` retention** clears records when the app quits normally. A hard
-  kill can leave the last written records on disk until the next clean exit.
+- **Suspend, resume, and lock are not handled yet.** A closed laptop can still be
+  counted as working time until the next release.
+- **Up to one checkpoint interval of counters can be lost** to an unclean stop —
+  30 seconds in production. The session itself is recovered and closed as
+  `interrupted`; monitoring is never resumed automatically.
+- **A whole-document write** means the store is rewritten on every save. That is
+  fine at this data volume and would need revisiting if per-record data grows.
 - No installer, no auto-update, no end-to-end tests.
 
 ## Next development milestone

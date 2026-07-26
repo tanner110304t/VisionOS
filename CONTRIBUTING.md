@@ -100,15 +100,36 @@ These are enforced by ESLint and TypeScript where possible, and by review where 
 
 ## Adding a stored record type
 
-Adding a new persisted type means touching **all** of these, or data will survive
-"delete everything":
+All records live in one versioned document, so adding a type means touching
+**all** of these, or data will survive "delete everything":
 
 1. A Zod schema in `shared/validation/domain.schemas.ts`.
-2. Repository methods on the `LocalRepository` interface and both implementations.
-3. The retention path (`core/privacy/retention.ts` usage in `MonitoringService`).
-4. `deleteAllData` in both repositories.
+2. The document schema in `shared/validation/persistence.schemas.ts`, a bumped
+   `CURRENT_SCHEMA_VERSION`, and a migration step in
+   `infrastructure/persistence/migrations.ts`.
+3. The retention rules in `core/privacy/retention.ts`, covering the new type.
+4. The staged-state plumbing in `MonitoringService` (`stage`, `commit`).
 5. The inventory in `core/privacy/dataInventory.ts`, which Settings renders.
-6. Tests covering retention and deletion of the new type.
+6. Tests covering migration from the previous version, retention, and deletion.
+
+Never add a per-record repository method. The repository is document-oriented on
+purpose: per-record upserts reintroduce the read-modify-write race that the
+serialization boundary exists to remove, and make a multi-record change
+non-atomic.
+
+## Concurrency and commit rules
+
+- **Every mutating operation goes through the queue.** Public methods on
+  `MonitoringService` call `this.queue.run(...)`; the `*Internal` method they
+  delegate to must never enqueue again, or a command that reuses another
+  command's behaviour will deadlock against itself.
+- **Persist before you commit.** Validate, stage the next document, `await` the
+  write, then commit to memory in one synchronous block. Never mutate a field and
+  then try to save it.
+- **Never emit a success snapshot for a write that failed.** Return a typed error
+  and leave the previous state intact.
+- Anything that could change while a write is in flight belongs in the staged
+  document, not in a field you set beforehand.
 
 ## Testing
 
