@@ -10,7 +10,19 @@ export const isoTimestampSchema = z.iso.datetime();
 
 /* ------------------------------------------------------------------ session */
 
-export const sessionStatusSchema = z.enum(['active', 'paused', 'ended']);
+/**
+ * `interrupted` is a terminal state for a session that was running when the
+ * application stopped without an orderly shutdown. It is a record-keeping
+ * state, not an observation about the user.
+ */
+export const sessionStatusSchema = z.enum(['active', 'paused', 'ended', 'interrupted']);
+
+/** Why a session stopped. Null while it is still running. */
+export const sessionClosureReasonSchema = z.enum([
+  'user-ended',
+  'monitoring-disabled',
+  'interrupted-no-clean-shutdown',
+]);
 
 /**
  * `activity-only` is the sole mode implemented today. `activity-and-camera`
@@ -29,6 +41,22 @@ export const monitoringSessionSchema = z.object({
   meaningfulBreakCount: z.number().int().nonnegative(),
   cameraEnabled: z.boolean(),
   mode: sessionModeSchema,
+  closureReason: sessionClosureReasonSchema.nullable(),
+});
+
+/**
+ * What is actually written to disk for a session. It carries the running
+ * counters the rules depend on, plus the moment they were last written.
+ *
+ * Recovery may never count time after `checkpointedAt`, because nothing is
+ * known about what happened between the last checkpoint and the restart.
+ */
+export const persistedSessionSchema = monitoringSessionSchema.extend({
+  continuousNearWorkSeconds: z.number().int().nonnegative(),
+  longestContinuousNearWorkSeconds: z.number().int().nonnegative(),
+  currentIdleRunSeconds: z.number().int().nonnegative(),
+  breakCreditedForCurrentIdleRun: z.boolean(),
+  checkpointedAt: isoTimestampSchema,
 });
 
 /* ----------------------------------------------------------------- settings */
@@ -48,21 +76,26 @@ export const userSettingsSchema = z.object({
   preferredWorkingDistance: workingDistanceSchema,
   dataRetentionPreference: dataRetentionSchema,
   onboardingCompletedAt: isoTimestampSchema.nullable(),
+  /**
+   * Set once the user has been told that closing the window hides the app to
+   * the tray rather than stopping it. Prevents the notice from recurring.
+   */
+  closeToTrayNoticeShown: z.boolean(),
 });
 
 /**
  * A settings update carries only the fields the user changed.
  *
- * `onboardingCompletedAt` is deliberately not updatable here — it records that
- * the boundaries were shown, so it is set by completing onboarding and cleared
- * only by deleting all data.
+ * `onboardingCompletedAt` and `closeToTrayNoticeShown` are deliberately not
+ * updatable here — they record that something was shown to the user, so they
+ * are set by the flows that show it and cleared only by deleting all data.
  *
  * Camera features are not implemented. Accepting `cameraFeaturesEnabled: true`
  * would let the UI advertise a capability that does not exist, so the boundary
  * rejects it rather than silently ignoring it.
  */
 export const userSettingsUpdateSchema = userSettingsSchema
-  .omit({ onboardingCompletedAt: true })
+  .omit({ onboardingCompletedAt: true, closeToTrayNoticeShown: true })
   .partial()
   .refine((update) => update.cameraFeaturesEnabled !== true, {
     message: 'Camera features are not available in this version.',

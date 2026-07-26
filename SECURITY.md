@@ -118,10 +118,27 @@ The only runtime dependency is `zod`, a pure-JavaScript validation library.
 
 ## Data handling
 
-- Storage is local JSON under the OS application-data directory, written
-  atomically (temp file + rename) so an interrupted write cannot corrupt records.
+- Storage is a **single versioned JSON document** under the OS application-data
+  directory, written atomically (temp file + rename) so an interrupted write
+  leaves the previous document intact. One document means one write, so records
+  of different kinds can never end up disagreeing with each other.
 - Every read is schema-validated; a hand-edited or corrupt file is reported as an
   error rather than loaded into the domain.
+- **An unreadable store blocks writes** instead of being overwritten with
+  defaults. Overwriting would destroy whatever the user still had. The renderer
+  routes to a dedicated recovery screen ahead of onboarding, exposes no other
+  mutating control while the block is in force, and offers only a confirmed
+  Delete All Local Data as the way out.
+- **A document from a newer build is refused**, never downgraded, so an older
+  install cannot silently discard fields it does not understand.
+- Migrations copy the originals to `*.migration.bak` before rewriting anything.
+- **Deletion uses an allowlist, not a recursive wipe.** Only files this
+  application owns — the store, the legacy files, and temporary or backup files
+  derived from their names — are removed. File names are rejected if they are not
+  a bare basename or would resolve outside the resolved data directory, so
+  nothing outside that folder can be reached.
+- Deletion reports failure honestly: a real I/O error is never presented as a
+  successful delete.
 - **Logs go to the console only.** Nothing is written to a log file, because a log
   file is another place user data could accumulate outside the delete-all control.
 - Log messages describe events and counts, never user content.
@@ -137,8 +154,24 @@ rendered directly in Settings so the promise cannot drift from the behaviour.
 - No session starts on launch. Nothing is observed until the user presses Start.
 - Pause genuinely stops accumulation — it is not a UI label.
 - Turning off the master monitoring switch **ends a running session**.
+- Closing the window **hides to the tray and keeps a session running**. This is
+  stated in onboarding, in Settings, and once by a system notification the first
+  time it happens, so the behaviour is never a surprise.
 - `before-quit` clears the tick timer and awaits an orderly shutdown, so
   **monitoring never continues after Quit**.
+- A session interrupted by an unclean stop is closed at its last checkpoint on
+  the next launch and is **never resumed automatically**.
+
+## Concurrency
+
+Every state-changing operation runs through one FIFO queue, whatever triggered
+it. This is a correctness boundary, not a performance one: without it, the
+one-second tick can land between a command's validation and its write and produce
+a lost update or a snapshot showing a half-applied change.
+
+Redundant interval ticks are coalesced so a slow or failing write cannot build an
+unbounded backlog; user commands are never coalesced or dropped. A failing
+operation does not block the ones behind it.
 
 ## Requirements for any future camera work
 

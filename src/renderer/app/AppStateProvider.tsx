@@ -8,19 +8,30 @@ import type {
 
 export type Route = 'onboarding' | 'dashboard' | 'check-in' | 'settings';
 
+/**
+ * What every action reports back. Screens must branch on this before resetting
+ * a form or navigating: a refused write that looked successful is worse than
+ * one that visibly failed.
+ */
+export type ActionOutcome = { ok: true } | { ok: false; error: string };
+
 interface AppState {
   status: 'loading' | 'ready' | 'unavailable';
   snapshot: AppSnapshot | null;
   route: Route;
   /** The most recent refused action, shown inline and cleared on the next one. */
   actionError: string | null;
+  /** True while an action is in flight, so a control cannot be double-fired. */
+  pending: boolean;
 }
 
 type AppAction =
   | { type: 'snapshot-received'; snapshot: AppSnapshot }
   | { type: 'core-unavailable'; reason: string }
   | { type: 'navigate'; route: Route }
+  | { type: 'action-started' }
   | { type: 'action-failed'; error: string }
+  | { type: 'action-succeeded' }
   | { type: 'clear-error' };
 
 const initialState: AppState = {
@@ -28,6 +39,7 @@ const initialState: AppState = {
   snapshot: null,
   route: 'dashboard',
   actionError: null,
+  pending: false,
 };
 
 function reducer(state: AppState, action: AppAction): AppState {
@@ -47,26 +59,30 @@ function reducer(state: AppState, action: AppAction): AppState {
       };
     }
     case 'core-unavailable':
-      return { ...state, status: 'unavailable', actionError: action.reason };
+      return { ...state, status: 'unavailable', actionError: action.reason, pending: false };
     case 'navigate':
       return { ...state, route: action.route, actionError: null };
+    case 'action-started':
+      return { ...state, pending: true, actionError: null };
     case 'action-failed':
-      return { ...state, actionError: action.error };
+      return { ...state, pending: false, actionError: action.error };
+    case 'action-succeeded':
+      return { ...state, pending: false };
     case 'clear-error':
       return { ...state, actionError: null };
   }
 }
 
 export interface AppActions {
-  completeOnboarding: () => Promise<void>;
-  startSession: () => Promise<void>;
-  pauseSession: () => Promise<void>;
-  resumeSession: () => Promise<void>;
-  endSession: () => Promise<void>;
-  updateSettings: (update: UserSettingsUpdate) => Promise<void>;
-  submitCheckIn: (input: SymptomCheckInInput) => Promise<void>;
-  respondToIntervention: (input: InterventionResponseInput) => Promise<void>;
-  deleteAllData: () => Promise<void>;
+  completeOnboarding: () => Promise<ActionOutcome>;
+  startSession: () => Promise<ActionOutcome>;
+  pauseSession: () => Promise<ActionOutcome>;
+  resumeSession: () => Promise<ActionOutcome>;
+  endSession: () => Promise<ActionOutcome>;
+  updateSettings: (update: UserSettingsUpdate) => Promise<ActionOutcome>;
+  submitCheckIn: (input: SymptomCheckInInput) => Promise<ActionOutcome>;
+  respondToIntervention: (input: InterventionResponseInput) => Promise<ActionOutcome>;
+  deleteAllData: () => Promise<ActionOutcome>;
 }
 
 export interface AppContextValue extends AppState {
@@ -86,12 +102,14 @@ export function AppStateProvider({ children }: { children: ReactNode }): React.J
   const [state, dispatch] = useReducer(reducer, initialState);
   const api = window.visionWorkload;
 
-  const applyResult = useCallback((result: IpcResult<AppSnapshot>): void => {
+  const applyResult = useCallback((result: IpcResult<AppSnapshot>): ActionOutcome => {
     if (result.ok) {
       dispatch({ type: 'snapshot-received', snapshot: result.value });
-    } else {
-      dispatch({ type: 'action-failed', error: result.error });
+      dispatch({ type: 'action-succeeded' });
+      return { ok: true };
     }
+    dispatch({ type: 'action-failed', error: result.error });
+    return { ok: false, error: result.error };
   }, []);
 
   useEffect(() => {
@@ -105,7 +123,7 @@ export function AppStateProvider({ children }: { children: ReactNode }): React.J
       return;
     }
 
-    void api.getSnapshot().then(applyResult);
+    void api.getSnapshot().then((result) => applyResult(result));
 
     const unsubscribeSnapshot = api.onSnapshotChanged((snapshot) => {
       dispatch({ type: 'snapshot-received', snapshot });
@@ -121,9 +139,10 @@ export function AppStateProvider({ children }: { children: ReactNode }): React.J
   }, [api, applyResult]);
 
   const actions = useMemo<AppActions>(() => {
-    const unavailable = (): Promise<void> => {
-      dispatch({ type: 'action-failed', error: 'The application core is not available.' });
-      return Promise.resolve();
+    const unavailable = (): Promise<ActionOutcome> => {
+      const error = 'The application core is not available.';
+      dispatch({ type: 'action-failed', error });
+      return Promise.resolve({ ok: false, error });
     };
 
     if (api === undefined) {
@@ -140,9 +159,18 @@ export function AppStateProvider({ children }: { children: ReactNode }): React.J
       };
     }
 
-    const run = async (call: () => Promise<IpcResult<AppSnapshot>>): Promise<void> => {
-      dispatch({ type: 'clear-error' });
-      applyResult(await call());
+    const run = async (call: () => Promise<IpcResult<AppSnapshot>>): Promise<ActionOutcome> => {
+      dispatch({ type: 'action-started' });
+      try {
+        return applyResult(await call());
+      } catch (error) {
+        // The preload already converts channel failures into results, so this
+        // is a defect rather than an expected refusal. It must still reach the
+        // user instead of leaving a control stuck in its pending state.
+        const message = error instanceof Error ? error.message : String(error);
+        dispatch({ type: 'action-failed', error: `Something went wrong: ${message}` });
+        return { ok: false, error: message };
+      }
     };
 
     return {

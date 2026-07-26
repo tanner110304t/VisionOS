@@ -25,7 +25,9 @@ export const interventionCatalog: Record<InterventionType, InterventionDefinitio
     title: 'Stand up and move',
     instruction: 'Stand, stretch, and walk a few steps before returning to the screen.',
     defaultDurationSeconds: 120,
-    implemented: true,
+    // Deferred: no policy can currently decide when this is the right
+    // suggestion, so claiming it is implemented would overstate the product.
+    implemented: false,
   },
   'voluntary-blink-reset': {
     type: 'voluntary-blink-reset',

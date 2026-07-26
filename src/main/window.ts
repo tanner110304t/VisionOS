@@ -11,6 +11,11 @@ export interface MainWindowOptions {
   logger: Logger;
   /** True once the user has genuinely quit, so close should not hide to tray. */
   isQuitting: () => boolean;
+  /**
+   * Called the first time the window is closed to the tray, so the user is told
+   * once that the application is still running.
+   */
+  onHiddenToTray: () => void;
 }
 
 /**
@@ -72,10 +77,13 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
 
   window.on('close', (event) => {
     // Closing the window hides it to the tray so a running session is not
-    // ended by accident. Quit — from the tray or the menu — really quits.
+    // ended by accident. A session therefore keeps running while the window is
+    // hidden, which the user is told about the first time it happens.
+    // Quit — from the tray or the menu — really quits.
     if (!options.isQuitting()) {
       event.preventDefault();
       window.hide();
+      options.onHiddenToTray();
     }
   });
 

@@ -11,6 +11,23 @@ const STEPS = 3;
 export function OnboardingScreen(): React.JSX.Element {
   const { actions } = useAppContext();
   const [step, setStep] = useState(0);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // Onboarding is shown before the shell, so it cannot rely on the shared error
+  // banner. A failure here has to be visible and retryable on this screen.
+  const finish = async (): Promise<void> => {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const outcome = await actions.completeOnboarding();
+      if (!outcome.ok) {
+        setSaveError(outcome.error);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="content-column">
@@ -24,6 +41,12 @@ export function OnboardingScreen(): React.JSX.Element {
       {step === 0 ? <WhatItDoes /> : null}
       {step === 1 ? <WhatItIsNot /> : null}
       {step === 2 ? <YouAreInControl /> : null}
+
+      {saveError === null ? null : (
+        <div className="notice notice--error" role="alert">
+          Your choice could not be saved, so the app has not finished setting up. {saveError}
+        </div>
+      )}
 
       <div className="button-row">
         {step > 0 ? (
@@ -52,11 +75,17 @@ export function OnboardingScreen(): React.JSX.Element {
           <button
             type="button"
             className="button button--primary"
+            disabled={saving}
+            aria-busy={saving}
             onClick={() => {
-              void actions.completeOnboarding();
+              void finish();
             }}
           >
-            I understand — go to the dashboard
+            {saving
+              ? 'Saving…'
+              : saveError === null
+                ? 'I understand — go to the dashboard'
+                : 'Try again'}
           </button>
         )}
       </div>
@@ -109,8 +138,13 @@ function YouAreInControl(): React.JSX.Element {
   return (
     <Panel title="You stay in control">
       <ul>
-        <li>Nothing is observed until you press Start. Closing the app stops it completely.</li>
+        <li>Nothing is observed until you press Start.</li>
         <li>You can pause, resume, or end a session at any time, from the app or the tray icon.</li>
+        <li>
+          Closing the window <strong>hides Vision Workload to the system tray</strong> rather than
+          shutting it down, so a running session keeps going. Pause or End stops the observation;
+          Quit, from the tray menu, exits the application entirely.
+        </li>
         <li>
           Camera features are optional and <strong>not part of this version</strong>. No camera is
           opened, and you will never be asked for camera permission without choosing it first.

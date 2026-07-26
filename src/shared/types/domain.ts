@@ -1,6 +1,13 @@
 import type { z } from 'zod';
 import type {
+  persistedStateSchema,
+  v1DocumentSchema,
+  v2DocumentSchema,
+} from '@shared/validation/persistence.schemas';
+import type {
   dataRetentionSchema,
+  persistedSessionSchema,
+  sessionClosureReasonSchema,
   interventionModeSchema,
   interventionIntensitySchema,
   interventionResponseInputSchema,
@@ -22,8 +29,15 @@ import type {
 } from '@shared/validation/domain.schemas';
 
 export type SessionStatus = z.infer<typeof sessionStatusSchema>;
+export type SessionClosureReason = z.infer<typeof sessionClosureReasonSchema>;
 export type SessionMode = z.infer<typeof sessionModeSchema>;
 export type MonitoringSession = z.infer<typeof monitoringSessionSchema>;
+export type PersistedSession = z.infer<typeof persistedSessionSchema>;
+
+/** The complete set of records held on disk, without the version marker. */
+export type PersistedState = z.infer<typeof persistedStateSchema>;
+export type V1Document = z.infer<typeof v1DocumentSchema>;
+export type V2Document = z.infer<typeof v2DocumentSchema>;
 
 export type InterventionMode = z.infer<typeof interventionModeSchema>;
 export type InterventionIntensity = z.infer<typeof interventionIntensitySchema>;

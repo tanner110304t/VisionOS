@@ -33,6 +33,7 @@ function describeStatus(snapshot: AppSnapshot): string {
     case 'paused':
       return 'Monitoring · paused';
     case 'ended':
+    case 'interrupted':
       return 'Not monitoring';
   }
 }

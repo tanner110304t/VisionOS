@@ -113,6 +113,32 @@ The unavailable sensors return `null` and reject on `start()` rather than
 returning fabricated readings. No calling code can quietly behave as if camera
 sensing worked.
 
+## Session durability and recovery
+
+A running session is **checkpointed** to disk every
+`sessionCheckpointSeconds` (30 in production, 5 in development), and immediately
+on any meaningful transition — pause, resume, end, or a delivered suggestion.
+Writing every second would be wasteful; writing only at the end would lose a
+whole day's counters to one crash.
+
+The persisted session carries the running counters plus `checkpointedAt`, which
+is the promise that matters on recovery: **nothing after that moment was
+observed, so nothing after it may ever be counted.**
+
+At startup, any session still marked `active` or `paused` is reconciled:
+
+- status becomes `interrupted`, a terminal, record-keeping state — not an
+  observation about the user;
+- `endedAt` is set to `checkpointedAt`, never to the current time;
+- `closureReason` becomes `interrupted-no-clean-shutdown`.
+
+Reconciliation is idempotent, and **monitoring is never resumed automatically**.
+A recovered session is history; observation restarts only when the user asks.
+
+The last-session summary is _derived_ from stored sessions rather than held in
+memory, so it survives a restart without a second copy of the same facts that
+could disagree with the session record.
+
 ## Data flow
 
 A single loop, once per second while a session is active:
@@ -134,22 +160,91 @@ schema validation) → `MonitoringService` → repository → new snapshot pushe
 The tick timer only runs while a session is genuinely active, so an idle
 application does not wake the CPU every second.
 
+## Concurrency: one writer
+
+Every state-changing operation runs through a single FIFO queue
+([`core/concurrency/serialQueue.ts`](../src/core/concurrency/serialQueue.ts)),
+whichever entry point it came from — the one-second tick, an IPC command, or a
+tray menu item.
+
+Without it, a tick landing between a command's validation and its write produces
+a lost update or a snapshot reflecting a half-finished change. The queue makes
+that structurally impossible rather than unlikely.
+
+- **Public methods enqueue; `*Internal` methods do not.** A command that needs
+  another command's behaviour calls the internal form, so nothing can deadlock
+  waiting on itself.
+- **Ticks are coalesced, commands are not.** At most one tick may wait behind the
+  running task. A slow write cannot build a backlog of ticks that later replay
+  against stale timing. A user command is never dropped.
+- **A failing task does not poison the queue.** The chain absorbs the outcome
+  while the original promise is returned to the caller intact.
+- **Snapshots are coherent.** `buildSnapshot` is synchronous and every commit is
+  a single synchronous block, so no reader can observe a half-applied change.
+
+## Commit discipline
+
+Each mutating operation follows the same order:
+
+1. Refuse the write if the store is in a blocked state.
+2. Validate the input.
+3. Stage the next document without publishing it.
+4. `await` the write.
+5. Commit to memory synchronously, then emit the snapshot.
+
+A failed write therefore leaves memory, disk, and the UI on the previous
+consistent state, and returns a typed error. The one deliberate exception is a
+failed _checkpoint_ during a tick: the in-memory counters still advance, because
+they are working state, but the checkpoint does not move and the failure is
+surfaced as `storageWarning` in the snapshot rather than only logged. A crash
+after that recovers to the last successful checkpoint, which is what a checkpoint
+is for.
+
 ## Storage
 
-**Decision: typed local JSON behind `LocalRepository`.**
+**Decision: one versioned JSON document behind `LocalRepository`.**
 
 SQLite via `better-sqlite3` is a native module. On Windows it needs `node-gyp`,
 MSVC build tools, and a rebuild against Electron's ABI — real packaging friction
 for a dataset of a few hundred records a year. JSON has none of that.
 
-Mitigations for the usual JSON weaknesses:
+The repository is **document-oriented, not per-record**. Settings, sessions,
+interventions, and check-ins live in a single `state.json`, read once and written
+once. That is what makes a save genuinely atomic: `rename` over an existing file
+is atomic on both Windows and POSIX, so one write either lands completely or not
+at all. Separate files per record type would require pretending that several
+independent writes are a transaction, which they are not — and per-record upserts
+would reintroduce the read-modify-write race the queue exists to remove.
 
-- Writes are atomic (temp file + `rename`), so an interrupted write cannot leave
-  a half-written file.
-- Every read is Zod-validated; corrupt or hand-edited files surface as errors.
-- The repository interface is narrow, so swapping in SQLite later touches one file.
+Other properties:
 
-Revisit if per-record data grows (for example, storing blink time series).
+- Every read is Zod-validated; corrupt or hand-edited files surface as errors and
+  the original file is left untouched.
+- An unreadable store **blocks writes** rather than overwriting it with defaults.
+  The UI explains this and offers Delete All Local Data as the way out.
+- Deletion is driven by an explicit allowlist of owned file names, never a
+  recursive wipe, so unrelated files sharing the folder are never removed.
+
+Revisit if per-record data grows (for example, storing blink time series), since
+the whole document is rewritten on each save.
+
+## Versioning and migration
+
+The document carries a `schemaVersion`, and
+[`infrastructure/persistence/migrations.ts`](../src/infrastructure/persistence/migrations.ts)
+applies sequential steps to bring any supported version up to current.
+
+- **Version 1** is the original four-file layout, which had no version marker. It
+  is assembled into a version 1 document on load and fed through the same chain.
+- Originals are copied to `*.migration.bak` **before** anything is rewritten, so a
+  wrong migration is always recoverable by hand.
+- A document from a **newer** build is refused outright. Silently downgrading it
+  would write back a version that discards fields this build cannot see.
+- Migration is idempotent: a current document is passed through untouched.
+
+Version 1 sessions had no running counters, so migrated sessions record
+`longestContinuousNearWorkSeconds: 0`. That is the honest answer — it was never
+measured — rather than a plausible number derived from the active duration.
 
 ## Future camera pipeline
 

@@ -3,8 +3,10 @@ import {
   applyTick,
   endSession,
   pauseSession,
+  reconcileInterruptedSession,
   resumeSession,
   startSession,
+  toPersistedSession,
   totalTrackedSeconds,
   type SessionRuntimeState,
 } from '@core/sessions/sessionState';
@@ -55,16 +57,72 @@ describe('session lifecycle', () => {
   });
 
   it('refuses to end a session twice', () => {
-    const ended = endSession(newSession(), START_TIME);
+    const ended = endSession(newSession(), START_TIME, 'user-ended');
     expect(ended.ok).toBe(true);
-    const again = endSession(ended.ok ? ended.value : newSession(), START_TIME);
+    const again = endSession(ended.ok ? ended.value : newSession(), START_TIME, 'user-ended');
     expect(again).toEqual({ ok: false, error: 'Session has already ended.' });
   });
 
-  it('records an end timestamp when ended', () => {
+  it('records an end timestamp and the reason it closed', () => {
     const endedAt = new Date(START_TIME.getTime() + 5_000);
-    const ended = endSession(newSession(), endedAt);
+    const ended = endSession(newSession(), endedAt, 'monitoring-disabled');
     expect(ended.ok && ended.value.session.endedAt).toBe(endedAt.toISOString());
+    expect(ended.ok && ended.value.session.closureReason).toBe('monitoring-disabled');
+  });
+
+  it('starts with no closure reason', () => {
+    expect(newSession().session.closureReason).toBeNull();
+  });
+});
+
+describe('checkpointing and reconciliation', () => {
+  it('freezes the running counters into the persisted shape', () => {
+    const state = run(newSession(), 25, 0);
+    const checkpointAt = new Date(START_TIME.getTime() + 25_000);
+    const persisted = toPersistedSession(state, checkpointAt);
+
+    expect(persisted.continuousNearWorkSeconds).toBe(25);
+    expect(persisted.longestContinuousNearWorkSeconds).toBe(25);
+    expect(persisted.checkpointedAt).toBe(checkpointAt.toISOString());
+    expect(persisted.activeDurationSeconds).toBe(25);
+  });
+
+  it('closes an active session at its checkpoint, not at the current time', () => {
+    const persisted = toPersistedSession(
+      run(newSession(), 25, 0),
+      new Date(START_TIME.getTime() + 25_000),
+    );
+    const reconciled = reconcileInterruptedSession(persisted);
+
+    expect(reconciled.status).toBe('interrupted');
+    expect(reconciled.closureReason).toBe('interrupted-no-clean-shutdown');
+    expect(reconciled.endedAt).toBe(persisted.checkpointedAt);
+    // No time is added for the unobserved gap.
+    expect(reconciled.activeDurationSeconds).toBe(25);
+  });
+
+  it('closes a paused session as interrupted too', () => {
+    const paused = pauseSession(run(newSession(), 5, 0));
+    expect(paused.ok).toBe(true);
+    if (!paused.ok) return;
+
+    const reconciled = reconcileInterruptedSession(toPersistedSession(paused.value, START_TIME));
+    expect(reconciled.status).toBe('interrupted');
+  });
+
+  it('leaves a cleanly ended session untouched', () => {
+    const ended = endSession(newSession(), START_TIME, 'user-ended');
+    expect(ended.ok).toBe(true);
+    if (!ended.ok) return;
+
+    const persisted = toPersistedSession(ended.value, START_TIME);
+    expect(reconcileInterruptedSession(persisted)).toEqual(persisted);
+  });
+
+  it('is idempotent', () => {
+    const persisted = toPersistedSession(newSession(), START_TIME);
+    const once = reconcileInterruptedSession(persisted);
+    expect(reconcileInterruptedSession(once)).toEqual(once);
   });
 });
 

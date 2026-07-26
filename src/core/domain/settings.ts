@@ -15,6 +15,7 @@ export const defaultUserSettings: UserSettings = {
   preferredWorkingDistance: 'typical',
   dataRetentionPreference: 'keep-until-deleted',
   onboardingCompletedAt: null,
+  closeToTrayNoticeShown: false,
 };
 
 /** Multiplies the intervention cooldown so intensity is a real, inspectable rule. */

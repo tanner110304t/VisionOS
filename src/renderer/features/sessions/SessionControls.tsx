@@ -22,6 +22,8 @@ function statusText(session: MonitoringSession | null, monitoringEnabled: boolea
       return 'Paused — nothing is being observed';
     case 'ended':
       return 'Session ended';
+    case 'interrupted':
+      return 'Previous session ended without a clean shutdown';
   }
 }
 
@@ -30,7 +32,7 @@ export function SessionControls({
   elapsedSeconds,
   monitoringEnabled,
 }: SessionControlsProps): React.JSX.Element {
-  const { actions } = useAppContext();
+  const { actions, pending } = useAppContext();
   const isActive = session?.status === 'active';
   const isPaused = session?.status === 'paused';
   const hasSession = isActive || isPaused;
@@ -56,7 +58,8 @@ export function SessionControls({
             <button
               type="button"
               className="button button--primary"
-              disabled={!monitoringEnabled}
+              disabled={!monitoringEnabled || pending}
+              aria-busy={pending}
               onClick={() => {
                 void actions.startSession();
               }}
@@ -69,6 +72,8 @@ export function SessionControls({
             <button
               type="button"
               className="button"
+              disabled={pending}
+              aria-busy={pending}
               onClick={() => {
                 void actions.pauseSession();
               }}
@@ -81,6 +86,8 @@ export function SessionControls({
             <button
               type="button"
               className="button button--primary"
+              disabled={pending}
+              aria-busy={pending}
               onClick={() => {
                 void actions.resumeSession();
               }}
@@ -93,6 +100,8 @@ export function SessionControls({
             <button
               type="button"
               className="button"
+              disabled={pending}
+              aria-busy={pending}
               onClick={() => {
                 void actions.endSession();
               }}

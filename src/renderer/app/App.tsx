@@ -2,6 +2,7 @@ import type { Route } from '@renderer/app/AppStateProvider';
 import { CheckInScreen } from '@renderer/features/check-in/CheckInScreen';
 import { DashboardScreen } from '@renderer/features/dashboard/DashboardScreen';
 import { OnboardingScreen } from '@renderer/features/onboarding/OnboardingScreen';
+import { StorageRecoveryScreen } from '@renderer/features/recovery/StorageRecoveryScreen';
 import { SettingsScreen } from '@renderer/features/settings/SettingsScreen';
 import { useAppContext } from '@renderer/hooks/useAppContext';
 
@@ -31,6 +32,12 @@ export function App(): React.JSX.Element {
         <p>Starting…</p>
       </div>
     );
+  }
+
+  // Checked before onboarding: while writes are blocked, completing onboarding
+  // would fail too, so recovery has to come first.
+  if (snapshot.storageError !== null) {
+    return <StorageRecoveryScreen detail={snapshot.storageError} />;
   }
 
   if (route === 'onboarding') {
@@ -75,9 +82,17 @@ export function App(): React.JSX.Element {
       </header>
 
       <main className="app-main">
+        {snapshot.storageWarning === null ? null : (
+          <div className="content-column">
+            <div className="notice notice--error" role="alert">
+              {snapshot.storageWarning}
+            </div>
+          </div>
+        )}
+
         {actionError === null ? null : (
           <div className="content-column">
-            <div className="notice notice--error">
+            <div className="notice notice--error" role="alert">
               <div className="row-between">
                 <span>{actionError}</span>
                 <button type="button" className="button--link" onClick={clearError}>

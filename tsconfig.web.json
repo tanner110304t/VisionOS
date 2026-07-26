@@ -17,6 +17,8 @@
     "src/renderer/**/*.tsx",
     "src/shared/**/*.ts",
     "src/core/interventions/catalog.ts",
-    "src/core/privacy/dataInventory.ts"
+    "src/core/privacy/dataInventory.ts",
+    "tests/renderer/**/*.ts",
+    "tests/renderer/**/*.tsx"
   ]
 }

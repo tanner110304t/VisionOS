@@ -12,7 +12,7 @@ export function InterventionPrompt({
 }: {
   intervention: Intervention;
 }): React.JSX.Element {
-  const { actions } = useAppContext();
+  const { actions, pending } = useAppContext();
   const [rating, setRating] = useState<number | null>(null);
   const definition = interventionCatalog[intervention.type];
 
@@ -50,6 +50,8 @@ export function InterventionPrompt({
         <button
           type="button"
           className="button button--primary"
+          disabled={pending}
+          aria-busy={pending}
           onClick={() => {
             void actions.respondToIntervention({
               interventionId: intervention.id,
@@ -63,6 +65,8 @@ export function InterventionPrompt({
         <button
           type="button"
           className="button"
+          disabled={pending}
+          aria-busy={pending}
           onClick={() => {
             void actions.respondToIntervention({
               interventionId: intervention.id,

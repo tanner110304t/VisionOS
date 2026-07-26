@@ -105,14 +105,62 @@ When camera features are eventually built, these rules are binding
 | Pause                     | Accumulation stops immediately; nothing is observed              |
 | End session               | Session closed and summarised; observation stops                 |
 | Monitoring off            | Ends any running session and blocks starting a new one           |
-| Quit (window or tray)     | Orderly shutdown; monitoring cannot continue                     |
+| Close window              | **Hides to the tray. A running session continues.**              |
+| Quit (tray menu)          | Orderly shutdown; monitoring cannot continue                     |
 | **Delete all local data** | Removes every file, resets settings, and clears onboarding state |
-| Retention: session-only   | Records are discarded when the app closes normally               |
-| Retention: 30 days        | Records older than 30 days are dropped when loaded               |
+| Retention: session-only   | No session, suggestion or check-in records reach the disk        |
+| Retention: 30 days        | Records older than 30 days are removed from disk                 |
+
+**Closing the window is not quitting.** It hides the application to the system
+tray so a session is not ended by accident, which means observation continues
+while the window is hidden. The user is told this in onboarding, in Settings, and
+once by a system notification the first time it happens. Pause or End stops the
+observation; Quit exits.
 
 Delete All Local Data ends any running session first, so nothing is being written
-while deletion happens. It also clears the record that onboarding was completed —
-the user is returned to a genuinely fresh state, not a partial one.
+while deletion happens. It removes every file the application owns — including
+orphaned temporary files and migration backups — and then recreates a single
+default settings document so the app remains usable. It also clears the record
+that onboarding was completed, so the user is returned to a genuinely fresh
+state, not a partial one. Files the application does not own are never touched.
+
+### Retention is enforced, not hoped for
+
+Retention used to depend on an orderly shutdown, which meant a crash silently
+converted "only while the app is open" into "kept indefinitely". It no longer
+does. The preference is applied in three places, and all three cover sessions,
+interventions, and check-ins alike:
+
+1. **When the store is loaded**, before monitoring becomes available.
+2. **The moment the preference changes**, not at the next shutdown.
+3. **Immediately before every write**, as a final guard.
+
+Cutoff semantics for 30-day retention are exact: a record is removed when its
+timestamp is _strictly older_ than 30 days before now, and a record sitting
+exactly on the boundary is kept. A session is aged by when it finished, so a long
+session that started 31 days ago but ended yesterday is not discarded
+mid-history.
+
+Under `session-only`, no session, suggestion, or check-in record ever reaches the
+disk. The session stays in memory so the dashboard works, and the stored file
+holds **app settings only** — the retention preference itself has to survive, or
+it could not be honoured again. A crash therefore leaves no history to clean up,
+and startup cleans up anyway in case records survived from an earlier build or a
+manual edit.
+
+### When stored data cannot be read
+
+A corrupt or hand-edited file is never overwritten with defaults, because that
+would destroy whatever the user still had. Instead the application blocks all
+writes and takes over the window with a recovery screen — shown **before**
+onboarding, since completing onboarding would fail too.
+
+That screen states that the file was left exactly as it is, shows the underlying
+error so the problem is diagnosable, and suggests copying the file somewhere safe
+before continuing. The only action it offers is a confirmed Delete All Local
+Data, which stays available precisely because it is the recovery path. If the
+deletion itself fails, the screen stays open, says nothing was deleted, and can
+be retried. No other control is reachable while writes are blocked.
 
 ## Prohibited data collection
 
@@ -135,7 +183,9 @@ These are out of scope for the product, not merely unimplemented:
    and URLs. Only application category may ever be read, never the title.
 3. **Retention drift.** Adding a new record type without adding it to the
    retention and delete-all paths would leave data that survives "delete
-   everything". Any new stored type must be added to both.
+   everything". Any new stored type must be added to both, and to the migration
+   chain. The single-document store makes this harder to get wrong, since there
+   is one place records live rather than four.
 4. **Log files.** A future crash reporter or file logger would reintroduce an
    uncontrolled copy of user data. If one is ever added, it must be covered by
    Delete All Local Data.

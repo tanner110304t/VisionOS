@@ -17,6 +17,8 @@ export const thresholdConfigSchema = z.object({
   idleThresholdSeconds: z.number().int().positive(),
   interventionCooldownSeconds: z.number().int().positive(),
   distanceViewingResetSeconds: z.number().int().positive(),
+  /** How often a running session's counters are written to disk. */
+  sessionCheckpointSeconds: z.number().int().positive(),
 });
 
 export const appSnapshotSchema = z.object({
@@ -38,6 +40,13 @@ export const appSnapshotSchema = z.object({
   recentInterventions: z.array(interventionSchema),
   recentCheckIns: z.array(symptomCheckInSchema),
   lastSessionSummary: sessionSummarySchema.nullable(),
+  /**
+   * Set when stored data could not be read and normal writes are blocked. The
+   * user is shown this and offered the only safe recovery action.
+   */
+  storageError: z.string().min(1).nullable(),
+  /** Set when a background write failed while the session kept running. */
+  storageWarning: z.string().min(1).nullable(),
   generatedAt: isoTimestampSchema,
 });
 
