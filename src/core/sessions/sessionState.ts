@@ -1,5 +1,9 @@
 import type { ThresholdConfig } from '@shared/contracts/ipc';
-import type { MonitoringSession } from '@shared/types/domain';
+import type {
+  MonitoringSession,
+  PersistedSession,
+  SessionClosureReason,
+} from '@shared/types/domain';
 import { err, ok, type Result } from '@shared/types/result';
 import { toIsoTimestamp } from '@core/domain/clock';
 
@@ -38,6 +42,7 @@ export function startSession(params: StartSessionParams): SessionRuntimeState {
       // activity-only until an optional camera pipeline exists.
       cameraEnabled: false,
       mode: 'activity-only',
+      closureReason: null,
     },
     continuousNearWorkSeconds: 0,
     longestContinuousNearWorkSeconds: 0,
@@ -72,8 +77,12 @@ export function resumeSession(state: SessionRuntimeState): Result<SessionRuntime
   });
 }
 
-export function endSession(state: SessionRuntimeState, endedAt: Date): Result<SessionRuntimeState> {
-  if (state.session.status === 'ended') {
+export function endSession(
+  state: SessionRuntimeState,
+  endedAt: Date,
+  reason: SessionClosureReason,
+): Result<SessionRuntimeState> {
+  if (state.session.status === 'ended' || state.session.status === 'interrupted') {
     return err('Session has already ended.');
   }
   return ok({
@@ -82,8 +91,60 @@ export function endSession(state: SessionRuntimeState, endedAt: Date): Result<Se
       ...state.session,
       status: 'ended',
       endedAt: toIsoTimestamp(endedAt),
+      closureReason: reason,
     },
   });
+}
+
+/* ----------------------------------------------------------- persistence */
+
+/**
+ * Freezes the running counters into the shape written to disk.
+ *
+ * `checkpointedAt` is the promise that matters on recovery: nothing after this
+ * moment was observed, so nothing after it may ever be counted.
+ */
+export function toPersistedSession(
+  state: SessionRuntimeState,
+  checkpointedAt: Date,
+): PersistedSession {
+  return {
+    ...state.session,
+    continuousNearWorkSeconds: state.continuousNearWorkSeconds,
+    longestContinuousNearWorkSeconds: state.longestContinuousNearWorkSeconds,
+    currentIdleRunSeconds: state.currentIdleRunSeconds,
+    breakCreditedForCurrentIdleRun: state.breakCreditedForCurrentIdleRun,
+    checkpointedAt: toIsoTimestamp(checkpointedAt),
+  };
+}
+
+/**
+ * Closes a session that was still running when the application stopped without
+ * an orderly shutdown.
+ *
+ * The record is closed at its last checkpoint, never at the current time: the
+ * gap between the checkpoint and the restart was not observed, so counting it
+ * would be inventing working time. Monitoring is deliberately never resumed —
+ * observation restarts only when the user asks for it.
+ *
+ * Idempotent: a session that is already closed is returned unchanged, so
+ * repeated startups converge on the same record.
+ */
+export function reconcileInterruptedSession(session: PersistedSession): PersistedSession {
+  if (session.status !== 'active' && session.status !== 'paused') {
+    return session;
+  }
+  return {
+    ...session,
+    status: 'interrupted',
+    endedAt: session.checkpointedAt,
+    closureReason: 'interrupted-no-clean-shutdown',
+  };
+}
+
+/** True for a session that is still running or paused. */
+export function isOpenSession(session: Pick<MonitoringSession, 'status'>): boolean {
+  return session.status === 'active' || session.status === 'paused';
 }
 
 export interface TickInput {

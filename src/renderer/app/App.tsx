@@ -75,9 +75,31 @@ export function App(): React.JSX.Element {
       </header>
 
       <main className="app-main">
+        {snapshot.storageError === null ? null : (
+          <div className="content-column">
+            <div className="notice notice--error" role="alert">
+              <strong>Your saved data could not be read, so nothing new is being saved.</strong>
+              <p>
+                The file has been left exactly as it is rather than overwritten. You can open
+                Settings and use Delete all local data to start fresh — that is the only action
+                available until this is resolved.
+              </p>
+              <p className="panel-note">Details: {snapshot.storageError}</p>
+            </div>
+          </div>
+        )}
+
+        {snapshot.storageWarning === null ? null : (
+          <div className="content-column">
+            <div className="notice notice--error" role="alert">
+              {snapshot.storageWarning}
+            </div>
+          </div>
+        )}
+
         {actionError === null ? null : (
           <div className="content-column">
-            <div className="notice notice--error">
+            <div className="notice notice--error" role="alert">
               <div className="row-between">
                 <span>{actionError}</span>
                 <button type="button" className="button--link" onClick={clearError}>

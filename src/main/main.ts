@@ -39,6 +39,7 @@ const { thresholds, ignoredOverrides } = resolveThresholds({
 });
 
 const repository = new JsonLocalRepository(join(app.getPath('userData'), 'data'));
+const notifications = new ElectronNotificationAdapter(logger);
 
 const service = new MonitoringService({
   repository,
@@ -46,7 +47,7 @@ const service = new MonitoringService({
   createId: randomIdFactory,
   activityMonitor: new SystemIdleActivityMonitor(logger),
   policy: new NearWorkInterventionPolicy(),
-  notifications: new ElectronNotificationAdapter(logger),
+  notifications,
   thresholds,
   environment: {
     appVersion: app.getVersion(),
@@ -131,6 +132,29 @@ function buildWindow(): BrowserWindow {
     iconPath: resolveIcon('icon-256.png'),
     logger,
     isQuitting: () => isQuitting,
+    onHiddenToTray: announceHiddenToTray,
+  });
+}
+
+/**
+ * Closing the window is not obviously the same as leaving the app running, so
+ * the first time it happens the user is told plainly. The flag is persisted, so
+ * this is a one-off explanation rather than a recurring interruption.
+ */
+function announceHiddenToTray(): void {
+  if (service.getSettings().closeToTrayNoticeShown) {
+    return;
+  }
+
+  notifications.notify({
+    title: 'Vision Workload is still running',
+    body: 'It is in the system tray. A running session continues until you pause, end it, or quit.',
+  });
+
+  void service.markCloseToTrayNoticeShown().then((result) => {
+    if (!result.ok) {
+      logger.warn(`Could not record that the tray notice was shown: ${result.error}`);
+    }
   });
 }
 
@@ -166,9 +190,9 @@ async function bootstrap(): Promise<void> {
 
   const initialized = await service.initialize();
   if (!initialized.ok) {
-    // Starting with silently empty state would hide real data loss, so the
-    // failure is surfaced loudly and the app continues with defaults.
-    logger.error(`Could not load stored data: ${initialized.error}`);
+    // The service has blocked writes so the unreadable file is not overwritten.
+    // The window shows the same message and offers the only safe way out.
+    logger.error(`Could not load stored data; saving is blocked: ${initialized.error}`);
   }
 
   mainWindow = buildWindow();

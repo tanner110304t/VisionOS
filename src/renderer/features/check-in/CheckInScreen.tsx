@@ -54,10 +54,17 @@ export function CheckInScreen(): React.JSX.Element {
     setSubmitting(true);
     try {
       const trimmed = notes.trim();
-      await actions.submitCheckIn({ ...values, optionalNotes: trimmed === '' ? null : trimmed });
-      setValues(EMPTY_CHECK_IN);
-      setNotes('');
-      navigate('dashboard');
+      const outcome = await actions.submitCheckIn({
+        ...values,
+        optionalNotes: trimmed === '' ? null : trimmed,
+      });
+      // Only clear the form and leave the screen once the write is confirmed.
+      // Resetting on failure would silently discard what the user just entered.
+      if (outcome.ok) {
+        setValues(EMPTY_CHECK_IN);
+        setNotes('');
+        navigate('dashboard');
+      }
     } finally {
       // Re-enable the button whether the write succeeded or was refused, so a
       // rejected submission never leaves the form permanently stuck.

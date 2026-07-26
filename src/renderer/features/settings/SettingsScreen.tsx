@@ -11,6 +11,25 @@ export function SettingsScreen(): React.JSX.Element {
   const { actions } = useAppContext();
   const { settings } = snapshot;
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // The confirmation stays open until deletion is confirmed to have succeeded.
+  // Closing it on failure would imply data was removed when it was not.
+  const confirmDelete = async (): Promise<void> => {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const outcome = await actions.deleteAllData();
+      if (outcome.ok) {
+        setConfirmingDelete(false);
+      } else {
+        setDeleteError(outcome.error);
+      }
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <div className="content-column">
@@ -49,6 +68,11 @@ export function SettingsScreen(): React.JSX.Element {
             void actions.updateSettings({ notificationsEnabled: checked });
           }}
         />
+        <p className="panel-note">
+          Closing this window hides Vision Workload to the system tray; it keeps running and a
+          session in progress continues. Pause or End stops the observation. Quit, from the tray
+          menu, exits the application.
+        </p>
       </Panel>
 
       <Panel title="How suggestions reach you">
@@ -127,6 +151,15 @@ export function SettingsScreen(): React.JSX.Element {
             <option value="thirty-days">For 30 days</option>
             <option value="keep-until-deleted">Until I delete them</option>
           </select>
+          <div className="field__hint">
+            {settings.dataRetentionPreference === 'session-only'
+              ? 'Nothing is written to disk. Stored history was removed as soon as you chose ' +
+                'this, and the current session stays in this window only until you quit.'
+              : settings.dataRetentionPreference === 'thirty-days'
+                ? 'Records older than 30 days are removed from disk straight away, and again ' +
+                  'every time anything is saved.'
+                : 'Records are kept on this computer until you delete them.'}
+          </div>
         </div>
 
         <p className="panel-note">Stored at: {snapshot.platform} · local application data folder</p>
@@ -159,18 +192,21 @@ export function SettingsScreen(): React.JSX.Element {
               <button
                 type="button"
                 className="button button--danger"
+                disabled={deleting}
+                aria-busy={deleting}
                 onClick={() => {
-                  setConfirmingDelete(false);
-                  void actions.deleteAllData();
+                  void confirmDelete();
                 }}
               >
-                Yes, delete everything permanently
+                {deleting ? 'Deleting…' : 'Yes, delete everything permanently'}
               </button>
               <button
                 type="button"
                 className="button"
+                disabled={deleting}
                 onClick={() => {
                   setConfirmingDelete(false);
+                  setDeleteError(null);
                 }}
               >
                 Cancel
@@ -188,10 +224,16 @@ export function SettingsScreen(): React.JSX.Element {
             </button>
           )}
         </div>
+        {deleteError === null ? null : (
+          <p className="notice notice--error" role="alert">
+            Nothing was deleted. {deleteError}
+          </p>
+        )}
         {confirmingDelete ? (
           <p className="panel-note">
             This ends any running session and removes every session, suggestion, and check-in stored
-            on this computer. It cannot be undone.
+            on this computer. Your settings return to their defaults, including whether you have
+            seen the introduction. It cannot be undone.
           </p>
         ) : null}
       </Panel>

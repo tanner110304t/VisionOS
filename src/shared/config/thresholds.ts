@@ -15,6 +15,10 @@ export const productionThresholds: ThresholdConfig = {
   idleThresholdSeconds: 60,
   interventionCooldownSeconds: 10 * 60,
   distanceViewingResetSeconds: 20,
+  // Writing every second would be wasteful and pointless; writing only at the
+  // end of a session would lose a whole day's counters to one crash. Thirty
+  // seconds bounds what an unclean stop can cost.
+  sessionCheckpointSeconds: 30,
 };
 
 /** Compressed so the full vertical slice can be exercised in under two minutes. */
@@ -25,6 +29,7 @@ export const developmentThresholds: ThresholdConfig = {
   idleThresholdSeconds: 15,
   interventionCooldownSeconds: 30,
   distanceViewingResetSeconds: 20,
+  sessionCheckpointSeconds: 5,
 };
 
 const environmentOverrideKeys: Record<keyof ThresholdConfig, string> = {
@@ -34,6 +39,7 @@ const environmentOverrideKeys: Record<keyof ThresholdConfig, string> = {
   idleThresholdSeconds: 'VW_IDLE_THRESHOLD_SECONDS',
   interventionCooldownSeconds: 'VW_INTERVENTION_COOLDOWN_SECONDS',
   distanceViewingResetSeconds: 'VW_DISTANCE_RESET_SECONDS',
+  sessionCheckpointSeconds: 'VW_SESSION_CHECKPOINT_SECONDS',
 };
 
 export interface ResolveThresholdsOptions {

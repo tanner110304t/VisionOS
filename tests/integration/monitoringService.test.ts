@@ -2,78 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { AppSnapshot } from '@shared/contracts/ipc';
 import { appSnapshotSchema } from '@shared/validation/ipc.schemas';
 import { parseWith } from '@shared/validation/parse';
-import { createFixedClock } from '@core/domain/clock';
-import { createSequentialIdFactory } from '@core/domain/identifiers';
-import { NearWorkInterventionPolicy } from '@core/interventions/nearWorkInterventionPolicy';
-import { ScriptedActivityMonitor } from '@core/sensors/mockSensors';
-import { MonitoringService } from '@core/sessions/monitoringService';
-import { InMemoryRepository } from '@infrastructure/persistence/inMemoryRepository';
-import { RecordingNotificationAdapter, START_TIME, testThresholds } from '../support/fixtures';
-
-interface Harness {
-  service: MonitoringService;
-  repository: InMemoryRepository;
-  activity: ScriptedActivityMonitor;
-  notifications: RecordingNotificationAdapter;
-  clock: ReturnType<typeof createFixedClock>;
-  /** Advances time and ticks second by second, as the main process does. */
-  work(seconds: number): Promise<void>;
-  idle(seconds: number): Promise<void>;
-}
-
-function createHarness(): Harness {
-  const clock = createFixedClock(START_TIME);
-  const repository = new InMemoryRepository();
-  const activity = new ScriptedActivityMonitor(0);
-  const notifications = new RecordingNotificationAdapter();
-
-  const service = new MonitoringService({
-    repository,
-    clock,
-    createId: createSequentialIdFactory('id'),
-    activityMonitor: activity,
-    policy: new NearWorkInterventionPolicy(),
-    notifications,
-    thresholds: testThresholds,
-    environment: {
-      appVersion: '0.1.0-test',
-      platform: 'test',
-      isDevelopment: true,
-      mockSensorsEnabled: false,
-    },
-  });
-
-  const advance = async (seconds: number, idleSeconds: number): Promise<void> => {
-    for (let elapsed = 0; elapsed < seconds; elapsed += 1) {
-      clock.advanceSeconds(1);
-      activity.setIdleSeconds(idleSeconds === 0 ? 0 : idleSeconds);
-      const result = await service.tick();
-      expect(result.ok).toBe(true);
-    }
-  };
-
-  return {
-    service,
-    repository,
-    activity,
-    notifications,
-    clock,
-    work: (seconds) => advance(seconds, 0),
-    idle: async (seconds) => {
-      // The reported idle time grows as the idle stretch continues.
-      for (let elapsed = 1; elapsed <= seconds; elapsed += 1) {
-        clock.advanceSeconds(1);
-        activity.setIdleSeconds(elapsed);
-        const result = await service.tick();
-        expect(result.ok).toBe(true);
-      }
-    },
-  };
-}
-
-function expectOk(result: { ok: boolean; error?: string }): void {
-  expect(result.ok ? null : (result.error ?? 'failed')).toBeNull();
-}
+import { createHarness, expectOk, type Harness } from '../support/harness';
 
 describe('the first vertical slice, end to end', () => {
   let harness: Harness;
@@ -151,8 +80,8 @@ describe('the first vertical slice, end to end', () => {
     expect(summary?.longestContinuousNearWorkSeconds).toBe(61);
 
     // The persisted session reflects the same numbers.
-    const stored = await harness.repository.listSessions();
-    expect(stored.ok && stored.value[0]?.status).toBe('ended');
+    expect(harness.repository.peek().sessions[0]?.status).toBe('ended');
+    expect(harness.repository.peek().sessions[0]?.closureReason).toBe('user-ended');
   });
 
   it('produces a snapshot that satisfies the IPC contract', async () => {
@@ -358,12 +287,10 @@ describe('deleting all local data', () => {
     // Onboarding is part of what was deleted, so the user starts genuinely fresh.
     expect(after.settings.onboardingCompletedAt).toBeNull();
 
-    const sessions = await harness.repository.listSessions();
-    const checkIns = await harness.repository.listCheckIns();
-    const interventions = await harness.repository.listInterventions();
-    expect(sessions.ok && sessions.value).toHaveLength(0);
-    expect(checkIns.ok && checkIns.value).toHaveLength(0);
-    expect(interventions.ok && interventions.value).toHaveLength(0);
+    const stored = harness.repository.peek();
+    expect(stored.sessions).toHaveLength(0);
+    expect(stored.checkIns).toHaveLength(0);
+    expect(stored.interventions).toHaveLength(0);
   });
 
   it('discards everything on shutdown when retention is session-only', async () => {
@@ -373,8 +300,7 @@ describe('deleting all local data', () => {
     await harness.work(5);
     expectOk(await service.shutdown());
 
-    const sessions = await harness.repository.listSessions();
-    expect(sessions.ok && sessions.value).toHaveLength(0);
+    expect(harness.repository.peek().sessions).toHaveLength(0);
   });
 
   it('keeps records on shutdown when retention is keep-until-deleted', async () => {
@@ -383,7 +309,149 @@ describe('deleting all local data', () => {
     await harness.work(5);
     expectOk(await service.shutdown());
 
-    const sessions = await harness.repository.listSessions();
-    expect(sessions.ok && sessions.value).toHaveLength(1);
+    expect(harness.repository.peek().sessions).toHaveLength(1);
+  });
+});
+
+describe('retention takes effect immediately, not at shutdown', () => {
+  let harness: Harness;
+
+  beforeEach(async () => {
+    harness = createHarness();
+    expectOk(await harness.service.initialize());
+  });
+
+  it('clears stored records the moment session-only is chosen', async () => {
+    const { service } = harness;
+    expectOk(await service.start());
+    await harness.work(20);
+    expectOk(await service.end());
+    expect(harness.repository.peek().sessions).toHaveLength(1);
+
+    expectOk(await service.updateSettings({ dataRetentionPreference: 'session-only' }));
+
+    // No shutdown, no crash: the file is already clear.
+    expect(harness.repository.peek().sessions).toHaveLength(0);
+    expect(harness.repository.peek().settings.dataRetentionPreference).toBe('session-only');
+  });
+
+  it('writes nothing about a session running under session-only', async () => {
+    const { service } = harness;
+    expectOk(await service.updateSettings({ dataRetentionPreference: 'session-only' }));
+    expectOk(await service.start());
+    await harness.work(61);
+
+    // The dashboard still works from memory...
+    expect(service.buildSnapshot().session).not.toBeNull();
+    expect(service.buildSnapshot().recentInterventions).toHaveLength(1);
+    // ...but nothing about it has reached the disk.
+    const stored = harness.repository.peek();
+    expect(stored.sessions).toHaveLength(0);
+    expect(stored.interventions).toHaveLength(0);
+  });
+
+  it('removes crash-surviving records at startup under session-only', async () => {
+    const { service } = harness;
+    expectOk(await service.updateSettings({ dataRetentionPreference: 'session-only' }));
+
+    // Simulate records that survived because the process was killed: write them
+    // straight into the store, bypassing the service.
+    const stored = harness.repository.peek();
+    expectOk(
+      await harness.repository.save({
+        ...stored,
+        sessions: [
+          {
+            id: 'survivor',
+            startedAt: '2026-01-01T09:00:00.000Z',
+            endedAt: null,
+            status: 'active',
+            activeDurationSeconds: 60,
+            idleDurationSeconds: 0,
+            meaningfulBreakCount: 0,
+            cameraEnabled: false,
+            mode: 'activity-only',
+            closureReason: null,
+            continuousNearWorkSeconds: 60,
+            longestContinuousNearWorkSeconds: 60,
+            currentIdleRunSeconds: 0,
+            breakCreditedForCurrentIdleRun: false,
+            checkpointedAt: '2026-01-01T09:01:00.000Z',
+          },
+        ],
+      }),
+    );
+
+    const restarted = createHarness({ initialState: harness.repository.peek() });
+    expectOk(await restarted.service.initialize());
+
+    expect(restarted.repository.peek().sessions).toHaveLength(0);
+    expect(restarted.service.buildSnapshot().recentInterventions).toHaveLength(0);
+  });
+
+  it('prunes aged records the moment thirty-day retention is chosen', async () => {
+    const { service } = harness;
+    const stored = harness.repository.peek();
+    expectOk(
+      await harness.repository.save({
+        ...stored,
+        checkIns: [
+          {
+            id: 'ancient',
+            recordedAt: '2020-01-01T09:00:00.000Z',
+            sessionId: null,
+            overallDiscomfort: 1,
+            dryness: 1,
+            temporaryBlur: 1,
+            focusingDifficulty: 1,
+            headache: 1,
+            optionalNotes: null,
+          },
+        ],
+      }),
+    );
+
+    const restarted = createHarness({ initialState: harness.repository.peek() });
+    expectOk(await restarted.service.initialize());
+    expect(restarted.repository.peek().checkIns).toHaveLength(1);
+
+    expectOk(await restarted.service.updateSettings({ dataRetentionPreference: 'thirty-days' }));
+    expect(restarted.repository.peek().checkIns).toHaveLength(0);
+    void service;
+  });
+});
+
+describe('unreadable stored data', () => {
+  it('blocks writes and offers deletion as the way out', async () => {
+    const harness = createHarness();
+    // Make the very first load fail the way a corrupt file would.
+    harness.repository.load = () =>
+      Promise.resolve({ ok: false, error: 'state.json is not valid JSON' });
+
+    const initialized = await harness.service.initialize();
+    expect(initialized.ok).toBe(false);
+    expect(harness.service.isStorageBlocked()).toBe(true);
+    expect(harness.service.buildSnapshot().storageError).toContain('not valid JSON');
+
+    // Nothing may be written while the existing file is unreadable.
+    const started = await harness.service.start();
+    expect(started.ok).toBe(false);
+    expect(started.ok ? '' : started.error).toContain('Delete all local data');
+
+    const checkIn = await harness.service.submitCheckIn({
+      overallDiscomfort: 1,
+      dryness: 1,
+      temporaryBlur: 1,
+      focusingDifficulty: 1,
+      headache: 1,
+      optionalNotes: null,
+    });
+    expect(checkIn.ok).toBe(false);
+
+    // Deleting is deliberately still allowed, and clears the blocked state.
+    expectOk(await harness.service.deleteAllData());
+    expect(harness.service.isStorageBlocked()).toBe(false);
+    expect(harness.service.buildSnapshot().storageError).toBeNull();
+    expectOk(await harness.service.start());
   });
 });

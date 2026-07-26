@@ -1,71 +1,86 @@
-import type {
-  Intervention,
-  MonitoringSession,
-  SymptomCheckIn,
-  UserSettings,
-} from '@shared/types/domain';
-import { ok, type Result } from '@shared/types/result';
-import type { LocalRepository } from '@core/domain/repository';
+import type { PersistedState } from '@shared/types/domain';
+import { err, ok, type Result } from '@shared/types/result';
+import type { LoadedState, LocalRepository } from '@core/domain/repository';
 import { defaultUserSettings } from '@core/domain/settings';
 
+function emptyState(): PersistedState {
+  return {
+    settings: { ...defaultUserSettings },
+    sessions: [],
+    interventions: [],
+    checkIns: [],
+  };
+}
+
 /**
- * A repository that keeps everything in memory. Used by tests, and by the
- * `session-only` retention preference where nothing should outlive the process.
+ * A repository that keeps the document in memory, obeying the same contract as
+ * the JSON one. Used by tests, where `failNextSaves` makes a persistence
+ * failure deterministic instead of something that has to be simulated with
+ * timing.
  */
 export class InMemoryRepository implements LocalRepository {
-  private settings: UserSettings = { ...defaultUserSettings };
-  private sessions: MonitoringSession[] = [];
-  private interventions: Intervention[] = [];
-  private checkIns: SymptomCheckIn[] = [];
+  private state: PersistedState = emptyState();
+  private failuresRemaining = 0;
+  private failureMessage = 'Simulated persistence failure.';
 
-  loadSettings(): Promise<Result<UserSettings>> {
-    return Promise.resolve(ok({ ...this.settings }));
+  /** Number of completed saves, so tests can assert nothing was written. */
+  saveCount = 0;
+
+  /**
+   * Awaited before each save. Lets a test hold a write open at a known point
+   * and drive an interleaving deterministically, instead of racing a timer.
+   */
+  onBeforeSave: (() => Promise<void>) | null = null;
+
+  constructor(initial?: PersistedState) {
+    if (initial !== undefined) {
+      this.state = structuredClone(initial);
+    }
   }
 
-  saveSettings(settings: UserSettings): Promise<Result<void>> {
-    this.settings = { ...settings };
-    return Promise.resolve(ok(undefined));
+  /** Makes the next `count` saves fail, for atomicity tests. */
+  failNextSaves(count: number, message?: string): void {
+    this.failuresRemaining = count;
+    if (message !== undefined) {
+      this.failureMessage = message;
+    }
   }
 
-  listSessions(): Promise<Result<MonitoringSession[]>> {
-    return Promise.resolve(ok(this.sessions.map((session) => ({ ...session }))));
+  load(): Promise<Result<LoadedState>> {
+    return Promise.resolve(
+      ok({ state: structuredClone(this.state), migrated: false, appliedSteps: [] }),
+    );
   }
 
-  upsertSession(session: MonitoringSession): Promise<Result<void>> {
-    this.sessions = [...this.sessions.filter((item) => item.id !== session.id), { ...session }];
-    return Promise.resolve(ok(undefined));
-  }
-
-  listInterventions(): Promise<Result<Intervention[]>> {
-    return Promise.resolve(ok(this.interventions.map((item) => ({ ...item }))));
-  }
-
-  upsertIntervention(intervention: Intervention): Promise<Result<void>> {
-    this.interventions = [
-      ...this.interventions.filter((item) => item.id !== intervention.id),
-      { ...intervention },
-    ];
-    return Promise.resolve(ok(undefined));
-  }
-
-  listCheckIns(): Promise<Result<SymptomCheckIn[]>> {
-    return Promise.resolve(ok(this.checkIns.map((item) => ({ ...item }))));
-  }
-
-  addCheckIn(checkIn: SymptomCheckIn): Promise<Result<void>> {
-    this.checkIns = [...this.checkIns, { ...checkIn }];
-    return Promise.resolve(ok(undefined));
+  async save(state: PersistedState): Promise<Result<void>> {
+    if (this.onBeforeSave !== null) {
+      await this.onBeforeSave();
+    }
+    if (this.failuresRemaining > 0) {
+      this.failuresRemaining -= 1;
+      return err(this.failureMessage);
+    }
+    this.state = structuredClone(state);
+    this.saveCount += 1;
+    return ok(undefined);
   }
 
   deleteAllData(): Promise<Result<void>> {
-    this.settings = { ...defaultUserSettings };
-    this.sessions = [];
-    this.interventions = [];
-    this.checkIns = [];
+    if (this.failuresRemaining > 0) {
+      this.failuresRemaining -= 1;
+      return Promise.resolve(err(this.failureMessage));
+    }
+    this.state = emptyState();
+    this.saveCount += 1;
     return Promise.resolve(ok(undefined));
   }
 
   describeLocation(): string {
     return 'in-memory (nothing is written to disk)';
+  }
+
+  /** Test helper: the document as it would be on disk right now. */
+  peek(): PersistedState {
+    return structuredClone(this.state);
   }
 }
