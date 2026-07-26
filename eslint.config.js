@@ -5,7 +5,15 @@ import prettier from 'eslint-config-prettier';
 
 export default tseslint.config(
   {
-    ignores: ['out/**', 'dist/**', 'coverage/**', 'node_modules/**'],
+    ignores: [
+      'out/**',
+      'dist/**',
+      'coverage/**',
+      'node_modules/**',
+      // Vendored MediaPipe runtime, copied from node_modules by
+      // `npm run setup:vision`. Generated, not authored here.
+      'src/renderer/public/**',
+    ],
   },
   js.configs.recommended,
 
@@ -71,6 +79,7 @@ export default tseslint.config(
         Buffer: 'readonly',
         console: 'readonly',
         process: 'readonly',
+        fetch: 'readonly',
         __dirname: 'readonly',
       },
     },

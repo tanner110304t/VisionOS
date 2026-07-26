@@ -1,4 +1,5 @@
 import { LoadCard } from '@renderer/components/LoadCard';
+import { CameraStatusPanel } from '@renderer/features/camera/CameraStatusPanel';
 import { Panel } from '@renderer/components/Panel';
 import { describeThresholdMinutes, formatClockTime } from '@renderer/app/format';
 import { InterventionHistory } from '@renderer/features/interventions/InterventionHistory';
@@ -24,6 +25,8 @@ export function DashboardScreen(): React.JSX.Element {
       {snapshot.pendingIntervention === null ? null : (
         <InterventionPrompt intervention={snapshot.pendingIntervention} />
       )}
+
+      <CameraStatusPanel snapshot={snapshot} />
 
       <div className="grid-three">
         <LoadCard title="Blink Load" status={snapshot.loads.blink} />

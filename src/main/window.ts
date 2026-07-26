@@ -56,8 +56,7 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
   // navigate elsewhere is a bug or an attack, so it is blocked and logged.
   const allowedOrigin = options.rendererUrl === null ? null : new URL(options.rendererUrl).origin;
   window.webContents.on('will-navigate', (event, url) => {
-    const isAllowed =
-      (allowedOrigin !== null && url.startsWith(allowedOrigin)) || url.startsWith('file://');
+    const isAllowed = allowedOrigin !== null && url.startsWith(allowedOrigin);
     if (!isAllowed) {
       event.preventDefault();
       options.logger.warn('Blocked an attempt to navigate away from the application UI');

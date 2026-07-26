@@ -18,6 +18,7 @@
     "src/shared/**/*.ts",
     "src/core/interventions/catalog.ts",
     "src/core/privacy/dataInventory.ts",
+    "src/core/vision/blinkDetector.ts",
     "tests/renderer/**/*.ts",
     "tests/renderer/**/*.tsx"
   ]

@@ -2,6 +2,8 @@ import { ipcRenderer } from 'electron';
 import {
   IpcChannel,
   type AppSnapshot,
+  type BlinkObservationInput,
+  type CameraState,
   type IpcResult,
   type NavigationTarget,
   type VisionWorkloadApi,
@@ -56,6 +58,11 @@ export const visionWorkloadApi: VisionWorkloadApi = {
   respondToIntervention: (input: InterventionResponseInput) =>
     invoke<AppSnapshot>(IpcChannel.InterventionRespond, input),
   deleteAllData: () => invoke<AppSnapshot>(IpcChannel.DataDeleteAll),
+  reportBlinkObservation: (input: BlinkObservationInput) =>
+    invoke<AppSnapshot>(IpcChannel.BlinkObservation, input),
+  reportCameraState: (state: CameraState) =>
+    invoke<AppSnapshot>(IpcChannel.CameraStateChanged, state),
+  sendTestNotification: () => invoke<AppSnapshot>(IpcChannel.NotificationTest),
   // The main process is the only sender on these channels, so the payload is
   // asserted here rather than re-validated in the sandboxed preload.
   onSnapshotChanged: (listener: (snapshot: AppSnapshot) => void) =>
@@ -65,5 +72,9 @@ export const visionWorkloadApi: VisionWorkloadApi = {
   onNavigateRequested: (listener: (target: NavigationTarget) => void) =>
     subscribe(IpcChannel.NavigateRequested, (value) => {
       listener(value as NavigationTarget);
+    }),
+  onInterventionFocusRequested: (listener: (interventionId: string) => void) =>
+    subscribe(IpcChannel.InterventionFocusRequested, (value) => {
+      listener(value as string);
     }),
 };

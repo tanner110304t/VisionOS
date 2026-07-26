@@ -17,13 +17,21 @@ const alias = {
  * `unsafe-eval`. `style-src` allows inline styles because React writes `style`
  * attributes for the load meters.
  */
+/**
+ * `wasm-unsafe-eval` is the narrow grant that exists so WebAssembly does not
+ * need `unsafe-eval`; it does not permit `eval` of JavaScript. `connect-src`
+ * moves from `'none'` to `'self'` so the face-landmark runtime can fetch its own
+ * locally bundled WASM and model — still no remote origin is reachable.
+ */
 const productionCsp = [
   "default-src 'none'",
-  "script-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "worker-src 'self' blob:",
   "font-src 'self'",
-  "connect-src 'none'",
+  "connect-src 'self'",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",
@@ -32,9 +40,11 @@ const productionCsp = [
 
 const developmentCsp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "worker-src 'self' blob:",
   "connect-src 'self' ws://localhost:* http://localhost:*",
   "object-src 'none'",
   "base-uri 'none'",
