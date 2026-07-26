@@ -125,8 +125,10 @@ The only runtime dependency is `zod`, a pure-JavaScript validation library.
 - Every read is schema-validated; a hand-edited or corrupt file is reported as an
   error rather than loaded into the domain.
 - **An unreadable store blocks writes** instead of being overwritten with
-  defaults. Overwriting would destroy whatever the user still had. The UI
-  explains the state and offers Delete All Local Data as the recovery path.
+  defaults. Overwriting would destroy whatever the user still had. The renderer
+  routes to a dedicated recovery screen ahead of onboarding, exposes no other
+  mutating control while the block is in force, and offers only a confirmed
+  Delete All Local Data as the way out.
 - **A document from a newer build is refused**, never downgraded, so an older
   install cannot silently discard fields it does not understand.
 - Migrations copy the originals to `*.migration.bak` before rewriting anything.

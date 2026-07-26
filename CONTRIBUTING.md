@@ -135,6 +135,12 @@ non-atomic.
 
 - Test **rules and flows**, not that a component renders a string. A test that
   only asserts static text will be asked for changes.
+- A handful of tests do run against a DOM, under `tests/renderer/`. They exist
+  because "this control is disabled and cannot be fired twice" and "this screen
+  takes precedence over that one" are behaviours that only exist in the rendered
+  output. They opt into jsdom per file with `// @vitest-environment jsdom`, so
+  the domain suites stay in Node. Drive them through a fake of the preload
+  bridge, and hold calls open with `holdMutations()` rather than sleeping.
 - Unit tests for pure functions; integration tests for `MonitoringService`
   against `InMemoryRepository` with a fixed clock.
 - Inject time via `Clock` and identifiers via `IdFactory`. Never call `Date.now()`

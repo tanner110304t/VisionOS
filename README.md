@@ -123,7 +123,7 @@ VW_MOCK_SENSORS=1 npm run dev                  # simulated Ergonomic Load, clear
 ## Test commands
 
 ```bash
-npm test              # 186 tests across 13 files
+npm test              # 202 tests across 15 files
 npm run test:watch
 ```
 
@@ -137,6 +137,11 @@ tick coalescing, ticks interleaving with user commands, an injected write failur
 at _every_ mutating operation, on-disk retention, migration from the original
 storage layout, and session reconciliation after an unclean stop. Interleavings
 are driven by deferred promises, never by sleeping.
+
+A small number run against a DOM (`tests/renderer/`) for behaviour that only
+exists once rendered: that an unreadable store routes to recovery ahead of
+onboarding, and that mutating controls really are disabled and cannot be
+double-fired while an action is in flight.
 
 ## Build
 
@@ -198,9 +203,10 @@ signing identities that do not exist for this project. See
 4. **The camera is optional and absent.** No camera is opened in this version.
    Permission requests are denied at the Electron session level.
 5. **You can delete everything.** Settings has a control that removes all local
-   data. Retention genuinely governs the file: `session-only` writes no records
-   to disk at all, and 30-day pruning happens at load, when you change the
-   setting, and before every write — never only at shutdown.
+   data. Retention genuinely governs the file: under `session-only` no session,
+   suggestion, or check-in record is written to disk (your app settings still
+   are), and 30-day pruning happens at load, when you change the setting, and
+   before every write — never only at shutdown.
 6. **Closing the window hides the app to the tray**, so a running session
    continues. Pause or End stops observation; Quit exits.
 

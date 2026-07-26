@@ -108,7 +108,7 @@ When camera features are eventually built, these rules are binding
 | Close window              | **Hides to the tray. A running session continues.**              |
 | Quit (tray menu)          | Orderly shutdown; monitoring cannot continue                     |
 | **Delete all local data** | Removes every file, resets settings, and clears onboarding state |
-| Retention: session-only   | Nothing is written to disk at all                                |
+| Retention: session-only   | No session, suggestion or check-in records reach the disk        |
 | Retention: 30 days        | Records older than 30 days are removed from disk                 |
 
 **Closing the window is not quitting.** It hides the application to the system
@@ -141,19 +141,26 @@ exactly on the boundary is kept. A session is aged by when it finished, so a lon
 session that started 31 days ago but ended yesterday is not discarded
 mid-history.
 
-Under `session-only`, nothing about the current run ever reaches the disk. The
-session stays in memory so the dashboard works, and the file holds settings only
-— the retention preference itself has to survive, or it could not be honoured
-again. A crash therefore leaves nothing to clean up, and startup cleans up
-anyway in case records survived from an earlier build or a manual edit.
+Under `session-only`, no session, suggestion, or check-in record ever reaches the
+disk. The session stays in memory so the dashboard works, and the stored file
+holds **app settings only** — the retention preference itself has to survive, or
+it could not be honoured again. A crash therefore leaves no history to clean up,
+and startup cleans up anyway in case records survived from an earlier build or a
+manual edit.
 
 ### When stored data cannot be read
 
 A corrupt or hand-edited file is never overwritten with defaults, because that
 would destroy whatever the user still had. Instead the application blocks all
-writes, explains the situation in the window, and offers Delete All Local Data as
-the only way forward. That action stays available precisely because it is the
-recovery path.
+writes and takes over the window with a recovery screen — shown **before**
+onboarding, since completing onboarding would fail too.
+
+That screen states that the file was left exactly as it is, shows the underlying
+error so the problem is diagnosable, and suggests copying the file somewhere safe
+before continuing. The only action it offers is a confirmed Delete All Local
+Data, which stays available precisely because it is the recovery path. If the
+deletion itself fails, the screen stays open, says nothing was deleted, and can
+be retried. No other control is reachable while writes are blocked.
 
 ## Prohibited data collection
 
