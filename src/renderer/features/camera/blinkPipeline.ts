@@ -36,8 +36,14 @@ export interface BlinkPipelineCallbacks {
 }
 
 /**
- * Development-only view of what the detector is doing. Held in renderer memory
- * for the current sample only; never persisted and never sent over IPC.
+ * Development-only view of what the detector is doing.
+ *
+ * Precisely: the latest sample's values, plus a few cumulative figures for the
+ * current pipeline run — a rejection tally, the running blink count, the recent
+ * good-sample ratio, and the last accepted blink duration. It is not
+ * current-sample-only. Every field is a scalar or a small fixed-key counter
+ * map, so nothing grows without bound, and all of it is discarded when the
+ * pipeline stops. None of it is persisted or sent over IPC.
  */
 export interface PipelineDiagnostics {
   leftEyeScore: number | null;

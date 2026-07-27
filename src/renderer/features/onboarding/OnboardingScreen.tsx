@@ -88,12 +88,14 @@ export function OnboardingScreen(): React.JSX.Element {
           </button>
         ) : (
           <>
-            {/* Both paths are offered with equal weight. Declining the camera
-                is a complete, supported way to use the product, not a lesser
-                one, so it is a real button rather than a link or a skip. */}
+            {/* Both choices use identical styling on purpose. Giving the
+                camera option primary weight — accent colour, heavier type —
+                would be a nudge toward consent, and consent that was nudged is
+                not freely given. Declining is a complete, supported way to use
+                the product, so it looks exactly as available as accepting. */}
             <button
               type="button"
-              className="button button--primary"
+              className="button"
               disabled={saving || !cameraAvailable}
               aria-busy={saving}
               onClick={() => {
@@ -185,8 +187,8 @@ function CameraChoice({ cameraAvailable }: { cameraAvailable: boolean }): React.
           you pause, end the session, turn this off, or quit.
         </li>
         <li>
-          What is saved: a count of blinks for the session, and how many seconds your face was
-          actually visible. That is all.
+          What is saved: your blink total for the session, and how many seconds the detector had a
+          usable eye signal. That is all.
         </li>
         <li>
           <strong>Never saved and never sent anywhere:</strong> video, still images, pictures of

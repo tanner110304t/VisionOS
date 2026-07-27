@@ -134,14 +134,14 @@ export function CameraStatusPanel({ snapshot }: { snapshot: AppSnapshot }): Reac
             : `${String(metrics.secondsSinceLastBlink)}s`}
         </dd>
 
-        <dt>Clear view of your face</dt>
+        <dt>Usable eye signal</dt>
         <dd>{formatObservation(metrics.validObservationSeconds)}</dd>
       </dl>
 
       <p className="panel-note" style={{ marginTop: '0.75rem' }}>
-        The rate is measured over the last {metrics.windowSeconds} seconds, counting only time when
-        your face was clearly in view. Time away from the camera is left out rather than counted as
-        not blinking.
+        The rate is measured over the last {metrics.windowSeconds} seconds, counting only the time
+        the detector had a usable eye signal. Time when it could not read your eyes — you were away,
+        or the view was unclear — is left out rather than counted as not blinking.
       </p>
 
       <div className="button-row" style={{ marginTop: '0.75rem' }}>

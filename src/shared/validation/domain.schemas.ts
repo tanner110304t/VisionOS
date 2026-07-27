@@ -63,7 +63,11 @@ export const persistedSessionSchema = monitoringSessionSchema.extend({
    * reconstructed. Zero when the camera was never enabled.
    */
   blinkCount: z.number().int().nonnegative(),
-  /** Seconds during which a usable face signal actually existed. */
+  /**
+   * Seconds during which the detector had a **usable eye signal** — not
+   * seconds a face was visible. A face in frame whose reading is rejected
+   * (eyes disagreeing, signal unsteady) does not count here.
+   */
   validObservationSeconds: z.number().int().nonnegative(),
 });
 

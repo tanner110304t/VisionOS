@@ -41,6 +41,18 @@ automated test or an observed run — not that the code exists.
 4. **The setup script printed a digest but never checked it**, so a cached wrong
    or tampered model was accepted silently.
 
+## Second-pass corrections
+
+Made after a review of the first remediation pass, all in the "accurate
+description" category rather than new behaviour:
+
+| Finding                                                                         | Correction                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The two consent buttons had unequal visual weight (`button--primary` on enable) | Both now use identical styling, and a test asserts the class strings match. Consent that was nudged is not freely given                                                                                |
+| Copy said the app stores "seconds your face was actually visible"               | It stores seconds of **usable eye signal**, which is strictly less: a visible face whose reading is rejected does not count. Corrected in onboarding, the dashboard, the schema comment, and both docs |
+| Diagnostics were described as "current sample only"                             | They also carry a rejection tally, running blink count, recent good-ratio, and last blink duration. Described exactly now, including that all are bounded and discarded on stop                        |
+| Product name treated as settled                                                 | Recorded as a working title, with Apple's `visionOS` flagged, in product-boundaries.md                                                                                                                 |
+
 ## Known remaining gaps
 
 - **Real-world accuracy is unknown.** This is the headline gap. See

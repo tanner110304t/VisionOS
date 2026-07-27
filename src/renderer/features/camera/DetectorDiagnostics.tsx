@@ -12,10 +12,13 @@ import { Panel } from '@renderer/components/Panel';
  *
  * - It renders only when the main process reports a development build, so it
  *   cannot appear in a production build even if something tried to route to it.
- * - Values are the *current* sample plus small bounded counters. No history is
- *   accumulated, so it cannot grow without limit.
- * - Nothing here is persisted or sent over IPC. These numbers exist only in
- *   renderer memory, for as long as the next sample takes to arrive.
+ * - It shows the latest sample's values **and** a few cumulative figures for
+ *   the current run: a rejection tally, the running blink count, the recent
+ *   good-sample ratio, and the last accepted blink duration. Every one is a
+ *   scalar or a fixed-key counter, so none can grow without bound, and all are
+ *   discarded when the pipeline stops.
+ * - No per-sample history is retained, and nothing here is persisted or sent
+ *   over IPC. These numbers live in renderer memory only.
  * - There is no video preview and no image of any kind.
  */
 export function DetectorDiagnostics({

@@ -113,7 +113,7 @@ describe('onboarding tells the truth about the camera', () => {
 
     expect(screen.getByText(/on this computer/i)).not.toBeNull();
     expect(screen.getByText(/Never saved and never sent anywhere/i)).not.toBeNull();
-    expect(screen.getByText(/count of blinks for the session/i)).not.toBeNull();
+    expect(screen.getByText(/blink total for the session/i)).not.toBeNull();
   });
 
   it('states that it does not assess eye health', async () => {
@@ -126,6 +126,29 @@ describe('onboarding tells the truth about the camera', () => {
 
     expect(screen.getByRole('button', { name: /enable camera monitoring/i })).not.toBeNull();
     expect(screen.getByRole('button', { name: /continue without camera/i })).not.toBeNull();
+  });
+
+  it('gives the two choices identical visual weight', async () => {
+    await reachCameraStep(createFakeApi(onboarding));
+
+    const enable = screen.getByRole('button', { name: /enable camera monitoring/i });
+    const decline = screen.getByRole('button', { name: /continue without camera/i });
+
+    // Checked as a class comparison rather than a markup snapshot: the point is
+    // that neither choice is styled to be more inviting than the other, and
+    // consent that was nudged is not freely given.
+    expect(enable.className).toBe(decline.className);
+    expect(enable.className).not.toContain('button--primary');
+  });
+
+  it('states the stored figure as usable signal, not time a face was visible', async () => {
+    await reachCameraStep(createFakeApi(onboarding));
+
+    // The detector rejects readings from a visible face when the eyes disagree
+    // or the signal is unsteady, so "seconds your face was visible" would
+    // overstate what is actually recorded.
+    expect(screen.getByText(/usable eye signal/i)).not.toBeNull();
+    expect(screen.queryByText(/face was actually visible/i)).toBeNull();
   });
 });
 

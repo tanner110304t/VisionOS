@@ -25,7 +25,7 @@ Directly observed, factual:
 | Suggestions and responses  | What was shown, when, and what the user answered                                                     |
 | Self-reported symptoms     | The 0–10 values the user chose                                                                       |
 | Blink events               | Completed eye closures seen by the local landmark model, when the camera is on and a face is visible |
-| Valid observation time     | Seconds during which a usable face signal actually existed                                           |
+| Valid observation time     | Seconds during which the detector had a usable eye signal — always ≤ time a face was in frame        |
 
 That is the complete list.
 
@@ -83,6 +83,23 @@ A single "Visual Load Score" would:
 The three categories are therefore modelled and displayed separately, and the
 codebase has no function that combines them. Adding one would be a product
 decision requiring the boundary in this document to change first.
+
+## The product name is a working title
+
+The repository is called **VisionOS**; the application calls itself **Vision
+Workload**. Neither is settled, and this branch deliberately does not unify
+them — renaming is a product decision, not a refactor to slip into a feature
+branch.
+
+One constraint applies regardless: **Apple ships an operating system called
+`visionOS`.** Nothing in this product may imply association with, compatibility
+with, or endorsement by Apple, and no marketing should be built on the name
+before trademark clearance. Treat both names as placeholders.
+
+The defensible one-line description, until a name is chosen:
+
+> A privacy-first visual wellness companion that helps people build more
+> comfortable screen habits through local observation and timely breaks.
 
 ## Permitted language
 

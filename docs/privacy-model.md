@@ -82,8 +82,15 @@ it on, and these rules are enforced, not merely intended:
 - The model runs entirely on this device from bundled files. Nothing is uploaded,
   and no model is downloaded at run time.
 
-**Persisted from camera monitoring:** a per-session blink count and a per-session
-count of seconds during which a face was actually visible. That is all.
+**Persisted from camera monitoring:** a per-session blink total and a per-session
+count of seconds during which the detector had a **usable eye signal**. That is
+all.
+
+Note the precision: this is not "seconds your face was visible". A face can be
+in frame while the reading is rejected — the two eye scores disagreeing, or the
+signal not steady enough — and those seconds are not counted. The stored number
+is time the detector could actually use, which is always less than or equal to
+time a face was present.
 
 **Never persisted and never sent anywhere:** frames, face crops, landmark
 arrays, blendshape vectors, per-sample openness values, or anything from which
