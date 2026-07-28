@@ -135,7 +135,7 @@ VW_MOCK_SENSORS=1 npm run dev                  # simulated Ergonomic Load, clear
 ## Test commands
 
 ```bash
-npm test              # 202 tests across 15 files
+npm test              # 305 tests across 21 files
 npm run test:watch
 ```
 
@@ -194,7 +194,7 @@ signing identities that do not exist for this project. See
 │   │   ├── sensors/          Sensor interfaces and explicit stand-ins
 │   │   └── privacy/          Data inventory and retention rules
 │   ├── infrastructure/       Adapters to the outside world
-│   │   ├── activity/         OS idle-time monitor (the only real sensor)
+│   │   ├── activity/         OS idle-time monitor (always on)
 │   │   ├── camera/           Reserved. README only — no implementation
 │   │   ├── persistence/      JSON repository + in-memory repository
 │   │   ├── platform/         Notifications, display info
@@ -212,8 +212,10 @@ signing identities that do not exist for this project. See
 3. **Minimal input.** While a session runs, the app reads exactly one thing from
    the system: seconds since your last keyboard or mouse input. It never reads
    keystrokes, window titles, URLs, file names, or screen contents.
-4. **The camera is optional and absent.** No camera is opened in this version.
-   Permission requests are denied at the Electron session level.
+4. **The camera is optional and off by default.** It is opened only when you have
+   turned blink monitoring on _and_ a session is running. Frames are examined on
+   this device and discarded — never written, never sent. Permission is refused
+   at the Electron session level whenever that setting is off.
 5. **You can delete everything.** Settings has a control that removes all local
    data. Retention genuinely governs the file: under `session-only` no session,
    suggestion, or check-in record is written to disk (your app settings still

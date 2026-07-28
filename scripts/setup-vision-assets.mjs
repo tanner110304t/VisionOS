@@ -69,6 +69,22 @@ function digestOf(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
+/**
+ * The single success marker, emitted by both the fresh-download and
+ * already-cached paths.
+ *
+ * Previously only the cached path printed it, so a first-time setup succeeded
+ * without ever showing the string the validation protocol tells the tester to
+ * look for. One contract, one message, whichever path ran.
+ */
+const SUCCESS_MARKER = 'model verified';
+
+function reportVerified(bytes, source) {
+  console.log(`${SUCCESS_MARKER} (${(bytes.length / 1024 / 1024).toFixed(2)} MB, ${source})`);
+  console.log(`  sha256:  ${MODEL_SHA256}`);
+  console.log(`  license: ${MODEL_LICENSE}`);
+}
+
 async function downloadModel() {
   // A cached file is verified too. Trusting it because it is already on disk
   // would defeat the point: that is exactly where a wrong or tampered model
@@ -77,7 +93,7 @@ async function downloadModel() {
     const contents = await readFile(MODEL_TARGET);
     const digest = digestOf(contents);
     if (digest === MODEL_SHA256) {
-      console.log(`model verified (${(contents.length / 1024 / 1024).toFixed(2)} MB)`);
+      reportVerified(contents, 'cached');
       return;
     }
     // Quarantined rather than deleted, so the unexpected bytes can be examined.
@@ -121,9 +137,7 @@ async function downloadModel() {
     throw error;
   }
 
-  console.log(`wrote ${MODEL_TARGET} (${(bytes.length / 1024 / 1024).toFixed(2)} MB)`);
-  console.log(`sha256 verified: ${digest}`);
-  console.log(`license: ${MODEL_LICENSE}`);
+  reportVerified(bytes, 'downloaded');
 }
 
 await copyWasmRuntime();

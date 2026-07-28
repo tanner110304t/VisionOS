@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import type { InterventionMode } from '@shared/types/domain';
-import { collectedData, neverCollectedData } from '@core/privacy/dataInventory';
+import {
+  collectedData,
+  neverCollectedData,
+  processedButNotStoredData,
+} from '@core/privacy/dataInventory';
 import { Panel } from '@renderer/components/Panel';
 import { ToggleRow } from '@renderer/components/ToggleRow';
 import { useAppContext } from '@renderer/hooks/useAppContext';
@@ -214,6 +218,17 @@ export function SettingsScreen(): React.JSX.Element {
         <h3>What is stored</h3>
         <ul className="record-list">
           {collectedData.map((item) => (
+            <li key={item.label}>
+              <span>
+                <strong>{item.label}</strong> — {item.detail}
+              </span>
+            </li>
+          ))}
+        </ul>
+
+        <h3 style={{ marginTop: '1rem' }}>What is looked at but never kept</h3>
+        <ul className="record-list">
+          {processedButNotStoredData.map((item) => (
             <li key={item.label}>
               <span>
                 <strong>{item.label}</strong> — {item.detail}

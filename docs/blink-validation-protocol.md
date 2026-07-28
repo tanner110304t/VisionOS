@@ -100,20 +100,39 @@ mean the maximum-closure rule is not working.
 
 ## Test 3 — Face loss (two variants)
 
-Run both. For each: note the count and the **Usable eye signal** figure, obscure
-the signal for **15 seconds**, then note both again.
+### Why the order below matters
 
-| Variant            | Status shown during | Count before | Count after | Usable-signal before | Usable-signal after |
-| ------------------ | ------------------- | ------------ | ----------- | -------------------- | ------------------- |
-| Camera covered     |                     |              |             |                      |                     |
-| Fully out of frame |                     |              |             |                      |                     |
+The pipeline reports aggregates roughly **once per second**
+(`REPORT_INTERVAL_MS` in `blinkPipeline.ts`). A reading taken the instant you
+cover the camera can therefore still receive one pending aggregate that was
+earned _before_ the loss. Recording the "before" figures immediately would
+misread that legitimate flush as observation manufactured during face loss, and
+fail the test for the wrong reason.
 
-**Expected:** status changes to _no face_ (or _signal unclear_), the count does
-**not** rise, and the usable-signal figure does **not** advance.
+The baseline is therefore taken **after** the state has changed and a full
+report interval has passed. Two seconds is used, which is twice the cadence.
 
-Any count increase or usable-signal advance during confirmed face loss is a
-**merge blocker** — it would mean the detector is inventing observation from
-absent data.
+### Sequence — follow exactly, for each variant
+
+1. Begin the face-loss condition (cover the lens, or move fully out of frame).
+2. Wait until the UI shows **Camera on, no face detected** or **Camera on,
+   signal unclear**.
+3. Wait **2 more seconds** for any pre-loss aggregate to flush.
+4. **Now** record the blink count and the **Usable eye signal** figure.
+5. Hold the condition for a further **15 seconds**.
+6. Record both figures again.
+
+| Variant            | State label seen (step 2) | Count at step 4 | Count at step 6 | Usable-signal at step 4 | Usable-signal at step 6 |
+| ------------------ | ------------------------- | --------------- | --------------- | ----------------------- | ----------------------- |
+| Camera covered     |                           |                 |                 |                         |                         |
+| Fully out of frame |                           |                 |                 |                         |                         |
+
+**Expected:** both figures identical between step 4 and step 6.
+
+Any increase across that measured interval is a **merge blocker** — it would
+mean the detector is manufacturing observation from absent data. An increase
+between steps 1 and 4 is **not** a failure: that is the pending flush, and it is
+precisely why the baseline is taken at step 4.
 
 ## Test 4 — Ordinary work (informal)
 

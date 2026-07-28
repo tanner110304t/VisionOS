@@ -23,8 +23,12 @@ of the code, not a policy promise.
 - **Nothing is observed until the user presses Start.** No session begins on
   launch, and launching at startup does not start a session either.
 - **Onboarding states the boundary first** — what the app does, what it does not
-  do, that it is not a medical device, and that the camera is optional and absent.
-  It asks for no permission of any kind.
+  do, and that it is not a medical device — before it asks anything.
+- **Camera monitoring is a separate, explicit choice** on its own onboarding
+  step, presented with equal weight against continuing without it. Choosing it
+  records a preference; it does not open the camera. No operating-system
+  permission is requested by any screen merely rendering, and none is requested
+  at all if the user declines.
 - **Pause genuinely stops accumulation.** It is not a label; the state machine
   accumulates nothing while paused, and this is covered by tests.
 - **The master switch ends a running session**, rather than merely hiding it.
@@ -49,19 +53,27 @@ cannot drift apart.
 
 ## What is never collected
 
-| Never collected                     | Note                                                             |
-| ----------------------------------- | ---------------------------------------------------------------- |
-| Camera images                       | No camera is opened; no frame is ever written                    |
-| Keystrokes or typed text            | Only _time since_ last input is read — there is no keyboard hook |
-| Screenshots                         | Screen contents are never captured                               |
-| Websites, window titles, file names | None are read                                                    |
-| Identity                            | No account, login, or device identifier                          |
-| Network telemetry                   | Nothing is sent anywhere                                         |
+| Never collected                     | Note                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| Camera images                       | Frames are examined transiently and discarded; none is ever written or sent |
+| Face measurements                   | No landmark data or facial geometry is written or sent                      |
+| Keystrokes or typed text            | Only _time since_ last input is read — there is no keyboard hook            |
+| Screenshots                         | Screen contents are never captured                                          |
+| Websites, window titles, file names | None are read                                                               |
+| Identity                            | No account, login, or device identifier                                     |
+| Network telemetry                   | Nothing is sent anywhere                                                    |
 
-**The one system input.** While a session runs, the application calls
+**The always-on system input.** While a session runs, the application calls
 `powerMonitor.getSystemIdleTime()` — an integer number of seconds since the last
 keyboard or pointer input. That single number is the entire basis for telling
-working time from break time. It carries no content.
+working time from break time. It carries no content, and it is the only input
+used when blink monitoring is off.
+
+**The optional camera input.** When — and only when — the user has turned blink
+monitoring on _and_ a session is active, the renderer opens the camera and
+examines frames on this device. Nothing about that is implied by installing the
+application or by starting a session alone. Processing and persistence are
+distinct: frames _are_ processed, and are _never_ stored or transmitted.
 
 ## Camera opt-in
 

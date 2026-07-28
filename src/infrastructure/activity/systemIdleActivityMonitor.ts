@@ -3,8 +3,9 @@ import type { ActivityMonitor, SensorStatus } from '@core/sensors';
 import type { Logger } from '@infrastructure/logging/logger';
 
 /**
- * The only real sensor in this version. It asks the operating system how many
- * seconds have passed since the last keyboard or pointer input.
+ * The always-on sensor. It asks the operating system how many seconds have
+ * passed since the last keyboard or pointer input, and is the only input used
+ * when the optional camera pipeline is off.
  *
  * This reads a duration and nothing else — no key codes, no window titles, no
  * process names. There is no keyboard hook anywhere in this application.
