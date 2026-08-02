@@ -7,6 +7,15 @@
  * did not exist. This module replaces that with a small number of observable,
  * explainable checks, and is deliberately categorical rather than a
  * pseudo-precise score — the inputs do not support a number.
+ *
+ * The work is split in two because the two halves ask different questions.
+ * `validateRawScores` asks whether the model returned anything usable at all,
+ * which is a property of the raw scores. `combineNormalisedEyes` asks whether
+ * the two eyes agree, which is only meaningful *after* each eye has been
+ * expressed relative to its own baseline — see `eyeOpennessBaseline.ts`.
+ * Comparing raw scores across eyes penalised ordinary off-centre gaze, because
+ * a head turned even slightly foreshortens one eye and shifts its score
+ * independently of any eyelid movement.
  */
 
 export type SignalQuality = 'good' | 'limited' | 'unusable';
@@ -14,8 +23,10 @@ export type SignalQuality = 'good' | 'limited' | 'unusable';
 export interface SignalQualityThresholds {
   /**
    * Largest difference allowed between the two eyes before a reading is
-   * treated as suspect. Real blinks are close to symmetric; a large gap
-   * usually means one eye is occluded, off-frame, or badly scored.
+   * treated as suspect. Applied to baseline-relative values, so it measures
+   * disagreement about *movement* rather than a constant per-eye offset. Real
+   * blinks are close to symmetric; a large gap usually means one eye is
+   * occluded, off-frame, or badly scored.
    */
   maximumEyeAsymmetry: number;
   /** Fraction of recent samples that must be good before the signal is trusted. */
@@ -35,6 +46,7 @@ export type QualityReason =
   | 'missing-eye-scores'
   | 'non-finite-score'
   | 'score-out-of-range'
+  | 'baseline-warming-up'
   | 'eyes-disagree'
   | 'unstable-recent-signal'
   | null;
@@ -52,38 +64,62 @@ export interface RawEyeScores {
   right: number | null;
 }
 
+export type RawValidation =
+  | { usable: true; left: number; right: number }
+  | { usable: false; reason: Exclude<QualityReason, null> };
+
 /**
- * Judges one sample in isolation.
+ * Checks that the model actually produced two readable eye scores.
  *
  * Note what is *not* done: a missing reading never becomes "eyes open". An
  * absent signal and an open eye are different facts, and conflating them is how
  * a blink counter starts inventing data.
  */
-export function assessSample(
-  scores: RawEyeScores,
-  thresholds: SignalQualityThresholds = defaultSignalQualityThresholds,
-): SampleAssessment {
+export function validateRawScores(scores: RawEyeScores): RawValidation {
   if (!scores.faceFound) {
-    return { quality: 'unusable', openness: null, reason: 'no-face' };
+    return { usable: false, reason: 'no-face' };
   }
   if (scores.left === null || scores.right === null) {
-    return { quality: 'unusable', openness: null, reason: 'missing-eye-scores' };
+    return { usable: false, reason: 'missing-eye-scores' };
   }
   if (!Number.isFinite(scores.left) || !Number.isFinite(scores.right)) {
-    return { quality: 'unusable', openness: null, reason: 'non-finite-score' };
+    return { usable: false, reason: 'non-finite-score' };
   }
   if (scores.left < 0 || scores.left > 1 || scores.right < 0 || scores.right > 1) {
-    return { quality: 'unusable', openness: null, reason: 'score-out-of-range' };
+    return { usable: false, reason: 'score-out-of-range' };
+  }
+  return { usable: true, left: scores.left, right: scores.right };
+}
+
+/** Turns a refusal from `validateRawScores` into a full assessment. */
+export function unusableSample(reason: Exclude<QualityReason, null>): SampleAssessment {
+  return { quality: reason === 'eyes-disagree' ? 'limited' : 'unusable', openness: null, reason };
+}
+
+/**
+ * Combines two baseline-relative eye values into a single openness figure.
+ *
+ * Either value may be null, meaning that eye has no baseline yet. That is a
+ * warm-up condition rather than a fault, and it is reported as such so the
+ * diagnostics distinguish "not ready" from "not working".
+ */
+export function combineNormalisedEyes(
+  left: number | null,
+  right: number | null,
+  thresholds: SignalQualityThresholds = defaultSignalQualityThresholds,
+): SampleAssessment {
+  if (left === null || right === null) {
+    return { quality: 'limited', openness: null, reason: 'baseline-warming-up' };
   }
 
-  if (Math.abs(scores.left - scores.right) > thresholds.maximumEyeAsymmetry) {
+  if (Math.abs(left - right) > thresholds.maximumEyeAsymmetry) {
     // A face is visible, but this particular reading is not trustworthy. It is
     // reported separately from "no face" because the user fixes them
     // differently, and it is excluded from valid observation either way.
     return { quality: 'limited', openness: null, reason: 'eyes-disagree' };
   }
 
-  return { quality: 'good', openness: (scores.left + scores.right) / 2, reason: null };
+  return { quality: 'good', openness: (left + right) / 2, reason: null };
 }
 
 /**

@@ -65,7 +65,15 @@ export const processedButNotStoredData: CollectedDataItem[] = [
   },
 ];
 
-export const neverCollectedData: CollectedDataItem[] = [
+/**
+ * Never written to disk and never transmitted.
+ *
+ * Renamed from `neverCollectedData`: the list contains camera frames, which
+ * *are* collected in the ordinary sense of the word — examined as they arrive —
+ * and merely never retained. An identifier that says "never collected" invites
+ * exactly the false claim this module already made once.
+ */
+export const neverStoredData: CollectedDataItem[] = [
   {
     label: 'Camera images',
     detail:

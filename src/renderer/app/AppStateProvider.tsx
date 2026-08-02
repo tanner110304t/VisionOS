@@ -84,6 +84,8 @@ export interface AppActions {
   respondToIntervention: (input: InterventionResponseInput) => Promise<ActionOutcome>;
   deleteAllData: () => Promise<ActionOutcome>;
   sendTestNotification: () => Promise<ActionOutcome>;
+  /** The user asked for a recovery break themselves. */
+  requestRescue: () => Promise<ActionOutcome>;
 }
 
 export interface AppContextValue extends AppState {
@@ -158,6 +160,7 @@ export function AppStateProvider({ children }: { children: ReactNode }): React.J
         respondToIntervention: unavailable,
         deleteAllData: unavailable,
         sendTestNotification: unavailable,
+        requestRescue: unavailable,
       };
     }
 
@@ -186,6 +189,7 @@ export function AppStateProvider({ children }: { children: ReactNode }): React.J
       respondToIntervention: (input) => run(() => api.respondToIntervention(input)),
       deleteAllData: () => run(() => api.deleteAllData()),
       sendTestNotification: () => run(() => api.sendTestNotification()),
+      requestRescue: () => run(() => api.requestRescue()),
     };
   }, [api, applyResult]);
 

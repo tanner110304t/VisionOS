@@ -6,6 +6,8 @@ import { Panel } from '@renderer/components/Panel';
 import { describeThresholdMinutes, formatClockTime } from '@renderer/app/format';
 import { InterventionHistory } from '@renderer/features/interventions/InterventionHistory';
 import { InterventionPrompt } from '@renderer/features/interventions/InterventionPrompt';
+import { DistanceViewingExercise } from '@renderer/features/recovery/DistanceViewingExercise';
+import { RescueButton } from '@renderer/features/recovery/RescueButton';
 import { SessionControls } from '@renderer/features/sessions/SessionControls';
 import { SessionSummaryPanel } from '@renderer/features/sessions/SessionSummaryPanel';
 import { useAppContext } from '@renderer/hooks/useAppContext';
@@ -28,9 +30,26 @@ export function DashboardScreen({
         monitoringEnabled={snapshot.settings.monitoringEnabled}
       />
 
-      {snapshot.pendingIntervention === null ? null : (
+      {/*
+        A distance-viewing reset gets the guided exercise; everything else keeps
+        the plain prompt. The exercise is worth the extra surface only where
+        there is something to guide — a timed break against a real distant
+        target — and dressing a one-line suggestion in the same ceremony would
+        be interface for its own sake.
+      */}
+      {snapshot.pendingIntervention === null ? null : snapshot.pendingIntervention.type ===
+        'distance-viewing-reset' ? (
+        <DistanceViewingExercise intervention={snapshot.pendingIntervention} />
+      ) : (
         <InterventionPrompt intervention={snapshot.pendingIntervention} />
       )}
+
+      {/*
+        Disabled without a running session because a recovery has to attach to
+        one. Disabled rather than hidden, so the control does not appear and
+        vanish; the session controls above explain what to do about it.
+      */}
+      <RescueButton disabled={snapshot.session?.status !== 'active'} />
 
       <CameraStatusPanel snapshot={snapshot} />
 

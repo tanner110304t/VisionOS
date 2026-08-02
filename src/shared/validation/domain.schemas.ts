@@ -25,9 +25,15 @@ export const sessionClosureReasonSchema = z.enum([
 ]);
 
 /**
- * `activity-only` is the sole mode implemented today. `activity-and-camera`
- * exists in the contract so stored sessions remain readable once optional
- * camera features ship; nothing produces it yet.
+ * How a session was actually observed, as a historical fact.
+ *
+ * `activity-only` — the camera pipeline never successfully processed a frame
+ * during this session, whatever the user's preference was at the time.
+ * `activity-and-camera` — it did, at least once.
+ *
+ * This is deliberately *not* the user's current preference and *not* the live
+ * pipeline state. A session that ran with the camera stays
+ * `activity-and-camera` for ever, even after the user turns the camera off.
  */
 export const sessionModeSchema = z.enum(['activity-only', 'activity-and-camera']);
 
@@ -39,6 +45,15 @@ export const monitoringSessionSchema = z.object({
   activeDurationSeconds: z.number().int().nonnegative(),
   idleDurationSeconds: z.number().int().nonnegative(),
   meaningfulBreakCount: z.number().int().nonnegative(),
+  /**
+   * Whether the camera pipeline successfully processed at least one frame
+   * during this session. Historical and monotonic: once true, it stays true.
+   *
+   * It is **not** the user's preference (`settings.cameraFeaturesEnabled`) and
+   * **not** the live pipeline state (`cameraState`). Enabling the preference,
+   * or an attempt that failed on permission or a missing device, does not set
+   * it. Only proven capture does.
+   */
   cameraEnabled: z.boolean(),
   mode: sessionModeSchema,
   closureReason: sessionClosureReasonSchema.nullable(),
@@ -93,6 +108,30 @@ export const userSettingsSchema = z.object({
    * the tray rather than stopping it. Prevents the notice from recurring.
    */
   closeToTrayNoticeShown: z.boolean(),
+  /* ------------------------------------------------- interruption controls */
+  /**
+   * A window during which nothing is suggested at all.
+   *
+   * Separate from turning monitoring off: the session keeps running and the
+   * history keeps accumulating, the product simply does not speak. Someone
+   * working late does not want to stop being measured, they want to stop being
+   * interrupted, and collapsing those into one switch forces a choice neither
+   * of them asked for.
+   */
+  quietHoursEnabled: z.boolean(),
+  /** Minutes past local midnight. A window may cross midnight. */
+  quietHoursStartMinute: z.number().int().min(0).max(1439),
+  quietHoursEndMinute: z.number().int().min(0).max(1439),
+  /**
+   * Hard ceiling on interruptions per hour, applied before any signal is
+   * considered.
+   *
+   * The one limit that cannot be argued out of by the detector. Every other
+   * rule asks "is this worth saying?"; this one asks "has enough been said
+   * already?", and a product that interrupts knowledge work needs the second
+   * question to have a fixed answer the user sets.
+   */
+  maximumInterventionsPerHour: z.number().int().min(1).max(12),
 });
 
 /**
@@ -177,6 +216,19 @@ export const interventionTriggerSchema = z.enum([
   'continuous-near-work',
   'low-blink-activity',
   'long-time-since-blink',
+  /**
+   * Fewer closures are being classified as complete than this user's own
+   * established share. The blink signal this product now leads with — see
+   * `blinkClassification.ts` for why completeness outranks frequency, and for
+   * how uncertain the classification deliberately is.
+   */
+  'blink-completeness-declining',
+  /** The user told us they are uncomfortable. */
+  'recent-symptom-report',
+  /** Recovery has been recommended repeatedly without the pattern settling. */
+  'persistent-pattern',
+  /** The user asked for a recovery sequence themselves. */
+  'user-requested',
 ]);
 
 /**
@@ -192,6 +244,18 @@ export const notificationStatusSchema = z.enum([
   'failed',
 ]);
 
+/** Who initiated a recovery: the product's timing rules, or the user. */
+export const interventionOriginSchema = z.enum(['automatic', 'user-requested']);
+
+/**
+ * What the user said about how they feel afterwards.
+ *
+ * Their words about their own experience, stored as given, never combined into
+ * a score and never compared to any reference. It is not a measurement of
+ * anything and the product does not treat it as one.
+ */
+export const perceivedReliefSchema = z.enum(['better', 'same', 'worse']);
+
 export const interventionSchema = z.object({
   id: z.string().min(1),
   sessionId: z.string().min(1),
@@ -206,12 +270,39 @@ export const interventionSchema = z.object({
   /** Set when the user snoozes; the suggestion may return after this. */
   snoozedUntil: isoTimestampSchema.nullable(),
   postInterventionRating: z.number().int().min(0).max(10).nullable(),
+  /**
+   * Whether the user asked for this or the product decided to interrupt.
+   *
+   * Kept apart because the two answer different questions. An automatic
+   * suggestion that was completed says something about the timing rules; a
+   * rescue the user requested says nothing about them at all, and pooling the
+   * two would let a product that interrupts badly look well-timed simply
+   * because people keep asking for help.
+   */
+  origin: interventionOriginSchema,
+  /**
+   * Whether the user said they felt better afterwards. Null unless asked and
+   * answered — never inferred from completion.
+   */
+  perceivedRelief: perceivedReliefSchema.nullable(),
+  /**
+   * Whether the user said the interruption was badly timed.
+   *
+   * A third axis rather than a negative reading of the other two: a suggestion
+   * can be completed, provide relief, and still have arrived in the middle of
+   * something. That combination is the one most worth knowing about, and a
+   * single "did it work" field cannot express it.
+   */
+  wasDisruptive: z.boolean().nullable(),
 });
 
 export const interventionResponseInputSchema = z.object({
   interventionId: z.string().min(1),
   response: z.enum(['completed', 'dismissed', 'snoozed']),
   postInterventionRating: z.number().int().min(0).max(10).nullable(),
+  /** Optional; absent means the user was not asked or did not answer. */
+  perceivedRelief: perceivedReliefSchema.nullish(),
+  wasDisruptive: z.boolean().nullish(),
 });
 
 /* --------------------------------------------------------------- summaries */

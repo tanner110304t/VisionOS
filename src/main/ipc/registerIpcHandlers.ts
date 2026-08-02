@@ -42,6 +42,7 @@ export function registerIpcHandlers(options: IpcRegistrationOptions): () => void
     [IpcChannel.BlinkObservation]: (payload) => service.reportBlinkObservation(payload),
     [IpcChannel.CameraStateChanged]: (payload) => service.reportCameraState(payload),
     [IpcChannel.NotificationTest]: () => service.sendTestNotification(),
+    [IpcChannel.RescueRequest]: () => service.requestRescue(),
   };
 
   for (const [channel, handler] of Object.entries(handlers)) {

@@ -8,6 +8,11 @@ import { BlinkPipeline, type PipelineDiagnostics } from '@renderer/features/came
  * The pipeline is held in a ref rather than state so a re-render cannot create
  * a second one, and it is stopped on unmount so navigating away or reloading
  * releases the camera rather than leaving the indicator lit.
+ *
+ * This hook decides *whether* to capture; the pipeline decides *how*. Every
+ * condition below is also enforced independently in the main process by the
+ * media permission policy — the renderer is not trusted to be the only thing
+ * standing between the user and an open camera.
  */
 export function useBlinkPipeline(snapshot: AppSnapshot | null): PipelineDiagnostics | null {
   const pipelineRef = useRef<BlinkPipeline | null>(null);
@@ -21,11 +26,18 @@ export function useBlinkPipeline(snapshot: AppSnapshot | null): PipelineDiagnost
   // Monitoring runs only while a session is active and the user has switched
   // camera features on. Anything else — paused, ended, camera off, assets
   // missing — means the camera must not be open.
-  const shouldRun =
+  const wanted =
     snapshot !== null &&
     snapshot.cameraFeaturesAvailable &&
     snapshot.settings.cameraFeaturesEnabled &&
     snapshot.session?.status === 'active';
+
+  // A locked or sleeping machine has nobody in front of it. Tracked separately
+  // from `wanted` so the two produce different stop reasons: suspension is
+  // temporary and reverses itself, everything else is not.
+  const lifecycleAllows = snapshot?.captureAllowedByLifecycle ?? true;
+  const shouldRun = wanted && lifecycleAllows;
+  const suspended = wanted && !lifecycleAllows;
 
   useEffect(() => {
     const api = window.visionWorkload;
@@ -47,12 +59,12 @@ export function useBlinkPipeline(snapshot: AppSnapshot | null): PipelineDiagnost
     if (shouldRun && !pipeline.isRunning()) {
       void pipeline.start();
     } else if (!shouldRun && pipeline.isRunning()) {
-      void pipeline.stop();
+      void pipeline.stop(suspended ? 'suspended' : 'disabled');
     }
     if (!shouldRun) {
       setDiagnostics(null);
     }
-  }, [shouldRun, collectDiagnostics]);
+  }, [shouldRun, suspended, collectDiagnostics]);
 
   // Releasing the camera on unmount is not optional: a hot reload or a window
   // teardown would otherwise leave the device held open.

@@ -30,6 +30,11 @@ async function observe(
         validObservationMs: Math.round(1000 * validRatio),
         elapsedMs: 1000,
         cameraState,
+        // A settled baseline by default: these tests are about aggregates and
+        // rules, and an unsettled one would stand the camera rules down and
+        // make them pass for the wrong reason.
+        calibration: 'sufficient',
+        completeBlinkShare: null,
       }),
     );
   }
@@ -54,6 +59,8 @@ describe('the camera contract carries nothing but numbers', () => {
       validObservationMs: 1000,
       elapsedMs: 1000,
       cameraState: 'tracking',
+      calibration: 'sufficient',
+      completeBlinkShare: null,
     });
     expect(result.ok).toBe(false);
   });
@@ -69,6 +76,8 @@ describe('the camera contract carries nothing but numbers', () => {
         validObservationMs: 1000,
         elapsedMs: 1000,
         cameraState: 'tracking',
+        calibration: 'sufficient',
+        completeBlinkShare: null,
       }),
     );
   });
@@ -250,7 +259,16 @@ describe('notification lifecycle', () => {
 
   it('reports a test notification failure rather than claiming success', async () => {
     harness.notifications.nextDelivery = 'failed';
-    expect(expectErr(await harness.service.sendTestNotification())).toContain('could not be shown');
+    expect(expectErr(await harness.service.sendTestNotification())).toBeTruthy();
+  });
+
+  it('relays the reason verbatim rather than inventing its own', async () => {
+    // The service cannot know why Windows refused; the adapter can. Rewriting
+    // the reason here would replace a specific, actionable message with a
+    // generic one, which is how the original silent failure survived so long.
+    harness.notifications.nextDelivery = 'failed';
+    harness.notifications.nextReason = 'Focus assist is on';
+    expect(expectErr(await harness.service.sendTestNotification())).toBe('Focus assist is on');
   });
 
   it('sends a test notification when asked', async () => {

@@ -6,6 +6,7 @@ import type {
   LoadStatuses,
   UserSettings,
 } from '@shared/types/domain';
+import type { CalibrationStatus } from '@core/vision/calibrationState';
 import type { SessionRuntimeState } from '@core/sessions/sessionState';
 
 export interface InterventionSuggestion {
@@ -30,6 +31,46 @@ export interface BlinkSignal {
   validObservationSeconds: number;
 }
 
+/**
+ * The live facts the adaptive policy needs that no other input carries.
+ *
+ * Owned and computed by `MonitoringService`, because every one of them is a
+ * property of the running application rather than of the session: how often the
+ * user has already been interrupted, whether they have been dismissing prompts,
+ * what the detector currently knows about their eyes, and what time it is where
+ * they are.
+ *
+ * Present on the shared input rather than a separate parameter so that both
+ * policies receive the same object and the seam stays a single interface. The
+ * legacy policy ignores it.
+ */
+export interface AdaptiveContext {
+  /** What the estimator knows about this user's open eye right now. */
+  calibration: CalibrationStatus;
+  /** Share of recent closures classified complete, or null when withheld. */
+  completeBlinkShare: number | null;
+  /** This user's own established share, once one exists. */
+  personalCompleteBlinkShare: number | null;
+  /** Highest discomfort reported recently, 0–10, or null if none. */
+  recentReportedDiscomfort: number | null;
+  /** Suggestions delivered in the last hour, however they were answered. */
+  interventionsInLastHour: number;
+  /** Consecutive dismissals immediately preceding now. Reset by a completion. */
+  consecutiveDismissals: number;
+  /** Recent recommendations that were dismissed or completed without recovery. */
+  unresolvedRecommendations: number;
+  /**
+   * Seconds since a recovery was last completed, whoever asked for it, or null
+   * if none has been. Suppresses re-prompting someone who has just taken a
+   * break.
+   */
+  secondsSinceRecoveryCompleted: number | null;
+  /** Local minutes past midnight, for the quiet-hours comparison. */
+  localMinuteOfDay: number;
+  /** The user has asked not to be interrupted right now. */
+  focusModeActive: boolean;
+}
+
 export interface InterventionDecisionInput {
   state: SessionRuntimeState;
   loads: LoadStatuses;
@@ -40,6 +81,8 @@ export interface InterventionDecisionInput {
   lastDeliveredAt: string | null;
   /** Camera-derived signal, or nulls when nothing trustworthy is available. */
   blink: BlinkSignal;
+  /** Live application facts the adaptive policy reads. */
+  adaptive: AdaptiveContext;
   now: Date;
 }
 

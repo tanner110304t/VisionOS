@@ -46,7 +46,7 @@ export function OnboardingScreen(): React.JSX.Element {
   return (
     <div className="content-column">
       <Panel>
-        <h1>Welcome to Vision Workload</h1>
+        <h1>Welcome to Visual Recovery</h1>
         <p className="panel-note">
           Step {step + 1} of {STEPS}
         </p>
@@ -172,7 +172,7 @@ function CameraChoice({ cameraAvailable }: { cameraAvailable: boolean }): React.
   return (
     <Panel title="Optional: blink monitoring with your camera">
       <p>
-        Vision Workload can use your webcam to notice when you blink, so it can suggest a blink
+        Visual Recovery can use your webcam to notice when you blink, so it can suggest a blink
         reset if your blinking drops off during long stretches of focus. This is entirely optional.
       </p>
 
@@ -198,7 +198,7 @@ function CameraChoice({ cameraAvailable }: { cameraAvailable: boolean }): React.
 
       <h3>If you leave it off</h3>
       <p>
-        Everything else works exactly the same. Vision Workload still tracks how long you have been
+        Everything else works exactly the same. Visual Recovery still tracks how long you have been
         working and still suggests distance breaks and microbreaks. You can change your mind later
         in Settings.
       </p>
@@ -226,7 +226,7 @@ function YouAreInControl(): React.JSX.Element {
         <li>Nothing is observed until you press Start.</li>
         <li>You can pause, resume, or end a session at any time, from the app or the tray icon.</li>
         <li>
-          Closing the window <strong>hides Vision Workload to the system tray</strong> rather than
+          Closing the window <strong>hides Visual Recovery to the system tray</strong> rather than
           shutting it down, so a running session keeps going. Pause or End stops the observation;
           Quit, from the tray menu, exits the application entirely.
         </li>

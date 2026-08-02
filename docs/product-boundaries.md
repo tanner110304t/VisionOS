@@ -5,7 +5,7 @@ clinical capability it does not have. This document draws the line.
 
 ## The boundary statement
 
-> Vision Workload is a general wellness tool. It is not a medical device. It does
+> Visual Recovery is a general wellness tool. It is not a medical device. It does
 > not diagnose, screen for, monitor, or treat any condition. It does not measure
 > eye health, does not detect damage, and does not prevent or predict vision loss.
 > It is not a substitute for an eye examination.

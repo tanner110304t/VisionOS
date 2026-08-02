@@ -148,3 +148,68 @@ describe('staleness', () => {
     expect(summariseBlinkMetrics(state, 30_000, 'tracking').msSinceLastBlink).toBe(10_000);
   });
 });
+
+describe('saying so when the detector has clearly stopped counting', () => {
+  /**
+   * The failure this exists for showed a camera reporting "face detected", a
+   * rate of "0 per minute", and a blink count that had not moved in minutes.
+   * Every one of those is a number the interface was happy to keep displaying,
+   * so nothing in it ever said the detector had stopped working. The user found
+   * out by watching the count for long enough to disbelieve it.
+   */
+
+  it('flags ample observation with no blinks at all', () => {
+    const state = observe(40);
+    const summary = summariseBlinkMetrics(state, 40_000, 'tracking');
+
+    expect(summary.validObservationMsInWindow).toBeGreaterThanOrEqual(
+      defaultBlinkMetricsConfig.minimumValidObservationMs,
+    );
+    expect(summary.noBlinksDespiteSignal).toBe(true);
+  });
+
+  it('stays quiet while a single blink is present', () => {
+    const state = observe(40, { blinksAt: [5] });
+    expect(summariseBlinkMetrics(state, 40_000, 'tracking').noBlinksDespiteSignal).toBe(false);
+  });
+
+  it('does not accuse the detector before there is enough observation to judge', () => {
+    // Ten seconds of signal and no blinks is an ordinary quiet stretch, not
+    // evidence of anything.
+    const state = observe(10);
+    expect(summariseBlinkMetrics(state, 10_000, 'tracking').noBlinksDespiteSignal).toBe(false);
+  });
+
+  it('does not accuse the detector when the signal itself is missing', () => {
+    // Thirty seconds of samples that observed nothing usable. The detector is
+    // not at fault for counting nothing, and the camera state already says so.
+    const state = observe(30, { validMs: 0 });
+    expect(summariseBlinkMetrics(state, 30_000, 'no-face').noBlinksDespiteSignal).toBe(false);
+  });
+
+  it('clears once blinks are counted again, so it cannot stick', () => {
+    // The wedge-then-recovery path: a long silent stretch, then blinks resume.
+    let state = observe(40);
+    expect(summariseBlinkMetrics(state, 40_000, 'tracking').noBlinksDespiteSignal).toBe(true);
+
+    state = recordObservation(state, { timestampMs: 41_000, validMs: 1000, blinks: 2 });
+    expect(summariseBlinkMetrics(state, 41_000, 'tracking').noBlinksDespiteSignal).toBe(false);
+  });
+
+  it('re-appears if counting stops again after having worked', () => {
+    // The reported shape exactly: blinks counted, then nothing for a full
+    // window. The measure is windowed, so it must recover its own verdict.
+    let state = observe(30, { blinksAt: [0, 5, 10] });
+    expect(summariseBlinkMetrics(state, 30_000, 'tracking').noBlinksDespiteSignal).toBe(false);
+
+    for (let index = 0; index < 60; index += 1) {
+      state = recordObservation(state, {
+        timestampMs: 30_000 + (index + 1) * 1000,
+        validMs: 1000,
+        blinks: 0,
+      });
+    }
+
+    expect(summariseBlinkMetrics(state, 90_000, 'tracking').noBlinksDespiteSignal).toBe(true);
+  });
+});

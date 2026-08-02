@@ -81,6 +81,7 @@ export default tseslint.config(
         process: 'readonly',
         fetch: 'readonly',
         __dirname: 'readonly',
+        URL: 'readonly',
       },
     },
     rules: {

@@ -1,3 +1,4 @@
+import { MINIMUM_CLASSIFIED_BLINKS_FOR_SHARE } from '@core/vision/blinkClassification';
 import type { PipelineDiagnostics } from '@renderer/features/camera/blinkPipeline';
 import { Panel } from '@renderer/components/Panel';
 
@@ -45,13 +46,29 @@ export function DetectorDiagnostics({
         </p>
       ) : (
         <dl className="definition-list">
-          <dt>Left / right eye score</dt>
+          <dt>Left / right raw score</dt>
           <dd>
             {formatScore(diagnostics.leftEyeScore)} / {formatScore(diagnostics.rightEyeScore)}
           </dd>
 
+          <dt>Left / right open baseline</dt>
+          <dd>
+            {formatScore(diagnostics.leftBaseline)} / {formatScore(diagnostics.rightBaseline)}
+          </dd>
+
+          <dt>Left / right normalised</dt>
+          <dd>
+            {formatScore(diagnostics.leftNormalised)} / {formatScore(diagnostics.rightNormalised)}
+          </dd>
+
+          <dt>Baseline learning</dt>
+          <dd>{describeFreeze(diagnostics.leftBaselineFrozen, diagnostics.rightBaselineFrozen)}</dd>
+
           <dt>Combined openness</dt>
           <dd>{formatScore(diagnostics.openness)}</dd>
+
+          <dt>Peak openness this run</dt>
+          <dd>{formatScore(diagnostics.peakOpenness)}</dd>
 
           <dt>Signal quality</dt>
           <dd>
@@ -61,6 +78,17 @@ export function DetectorDiagnostics({
 
           <dt>Recent good-sample ratio</dt>
           <dd>{Math.round(diagnostics.recentGoodRatio * 100)}%</dd>
+
+          <dt>Calibration</dt>
+          <dd>
+            {diagnostics.calibration.status}
+            {diagnostics.calibration.progress === null
+              ? ''
+              : ` (${String(Math.round(diagnostics.calibration.progress * 100))}%)`}
+          </dd>
+
+          <dt>Blink completeness (experimental)</dt>
+          <dd>{describeCompleteness(diagnostics.blinkQuality)}</dd>
 
           <dt>Detector phase</dt>
           <dd>{diagnostics.detectorPhase}</dd>
@@ -88,6 +116,26 @@ export function DetectorDiagnostics({
 
           <dt>Blinks detected</dt>
           <dd>{diagnostics.blinkCount}</dd>
+
+          <dt>Baseline resets</dt>
+          <dd>{diagnostics.baselineResets}</dd>
+
+          <dt>Stalled samples</dt>
+          <dd>
+            {diagnostics.stalledSamples}
+            {diagnostics.stalledSamples > 0 ? ' — the timer was late' : ''}
+          </dd>
+
+          <dt>Stale frames</dt>
+          <dd>
+            {diagnostics.staleFrames}
+            {diagnostics.staleFrames > 0 ? ' — the camera produced nothing new' : ''}
+          </dd>
+
+          <dt>Camera recoveries</dt>
+          <dd>
+            {diagnostics.recoveryAttempts} / {diagnostics.maximumRecoveryAttempts}
+          </dd>
         </dl>
       )}
     </Panel>
@@ -96,6 +144,36 @@ export function DetectorDiagnostics({
 
 function formatScore(value: number | null): string {
   return value === null ? '—' : value.toFixed(3);
+}
+
+/**
+ * The completeness tally, with the share shown only once enough closures have
+ * been classified for it to mean anything. Uncertain closures are reported
+ * alongside rather than hidden: a run where most blinks could not be graded is
+ * the thing a person debugging this most needs to see.
+ */
+function describeCompleteness(summary: PipelineDiagnostics['blinkQuality']): string {
+  const counts =
+    `${String(summary.completeCount)} complete, ` +
+    `${String(summary.probableIncompleteCount)} probably incomplete, ` +
+    `${String(summary.uncertainCount)} uncertain`;
+
+  if (summary.completeShare === null) {
+    return `${counts} — share withheld until ${String(MINIMUM_CLASSIFIED_BLINKS_FOR_SHARE)} are classified`;
+  }
+  return `${String(Math.round(summary.completeShare * 100))}% complete (${counts})`;
+}
+
+/**
+ * Whether either eye's baseline has stopped learning. Expected while the eyes
+ * are deliberately held shut; sustained at any other time it means that eye is
+ * being scored at closure level for a reason worth finding.
+ */
+function describeFreeze(left: boolean, right: boolean): string {
+  if (left && right) return 'paused (both eyes at closure level)';
+  if (left) return 'paused (left eye)';
+  if (right) return 'paused (right eye)';
+  return 'active';
 }
 
 function formatRejections(rejections: Record<string, number>): string {

@@ -246,9 +246,40 @@ Version 1 sessions had no running counters, so migrated sessions record
 `longestContinuousNearWorkSeconds: 0`. That is the honest answer — it was never
 measured — rather than a plausible number derived from the active duration.
 
-## Future camera pipeline
+## Session camera metadata
 
-Nothing exists yet. The intended shape, when it does:
+Four related but distinct facts, deliberately never inferred from one another:
+
+| Fact                | Where it lives                                  | Meaning                              |
+| ------------------- | ----------------------------------------------- | ------------------------------------ |
+| Preference          | `settings.cameraFeaturesEnabled`                | What the user has asked for, now     |
+| Live pipeline state | `snapshot.cameraState`                          | What the camera is doing this second |
+| Historical use      | `session.cameraEnabled` / `session.mode`        | Whether _this session_ ever captured |
+| Observation totals  | `session.blinkCount`, `validObservationSeconds` | What was actually measured           |
+
+`session.cameraEnabled` is **historical and monotonic**. It becomes true the
+first time the pipeline proves it captured — a reported `tracking`, `no-face`,
+or `poor-signal` state, or an observation carrying real signal — and never
+returns to false, because turning the camera off later does not change what
+already happened. A failed start (`permission-denied`, `no-camera`,
+`model-unavailable`, `initialisation-failed`) and the transient `starting` state
+prove nothing, so none of them mark use.
+
+The invariant that matters: **positive blink totals can never coexist with
+`cameraEnabled: false`**. Marking happens in the same synchronous step that
+accumulates the aggregate, so the two cannot disagree even if the camera-state
+and observation messages arrive out of order.
+
+Schema v4 exists to repair v3 records written before this rule existed. A v3
+session with positive observations is corrected; one with no observations is
+left alone, because zero observations prove nothing either way and guessing
+would swap one false record for another.
+
+## Camera pipeline
+
+**Implemented** for blink detection, and off until the user opts in. The shape
+below is what runs today; the distance-band and head-pose signals shown as
+outputs remain future work.
 
 ```mermaid
 flowchart LR
@@ -264,6 +295,33 @@ Capture belongs in the renderer, because that is where browser media APIs live.
 Frames stay in that process, are processed in memory, and are discarded. Only
 small numeric summaries reach `core` through the sensor interfaces — the same
 interfaces the rules already consume, so the scoring layer does not change shape.
+
+**The signal is corrected before it is judged.** MediaPipe's eye-blink
+blendshape is invariant to head pose but not to gaze: looking at a screen below
+the camera raises the resting score, because the lid follows the eye. Each eye
+therefore has its own rolling open baseline (`core/vision/eyeOpennessBaseline`),
+and the detector's thresholds apply to the distance above that baseline rather
+than to the raw score. `core/vision/eyeSignalProcessor` owns that conversion end
+to end — validity, baselines, cross-eye agreement, stability — because those
+steps share state and must happen in that order. Interpreting the raw score as
+an absolute measure of closure is what caused blinks to go uncounted whenever
+the user looked anywhere but the webcam; see
+[`docs/blink-monitoring-design.md`](blink-monitoring-design.md) §6.1.
+
+**Capture stops when the machine does — and only then.** Screen lock and system
+suspend release the camera without ending the session, enforced on both sides of
+the boundary: the main process refuses the media permission, and the snapshot's
+`captureAllowedByLifecycle` tells the renderer to let go of the stream it already
+has.
+
+Nothing else stops it. The pipeline is owned at the root of the renderer rather
+than by a route, so navigating inside the application cannot unmount it, and
+Chromium's background timer throttling is disabled for this window so a hidden,
+minimised, or covered window keeps sampling. That last point is the whole
+purpose: a user reading in a browser is the person whose blink rate is worth
+observing, and a tool that only counts while its own window is in front measures
+attention to the tool rather than the work. See
+[`docs/blink-monitoring-design.md`](blink-monitoring-design.md) §10.1.
 
 **Why the camera is optional.** The product must be useful without one: the
 primary signal — how long someone has worked without a break — needs only OS idle

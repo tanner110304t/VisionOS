@@ -11,9 +11,14 @@ Everything happens on the user's computer.
 - No account, no login, no device identifier.
 - No server, no sync, no backup.
 - No analytics, telemetry, crash reporting, or update check.
-- No network calls at all. The renderer's CSP sets `connect-src 'none'`, and the
-  main process contains no HTTP client.
-- The single runtime dependency is `zod`, a pure-JavaScript validation library.
+- No network calls at all. The renderer's CSP sets `connect-src 'self'`, which
+  permits only the application's own bundled assets — the face-landmark model
+  and WASM runtime, served from the `app://` origin. No remote origin is
+  reachable, and the main process contains no HTTP client.
+- Two runtime dependencies: `zod` for validation, and `@mediapipe/tasks-vision`
+  (Apache-2.0), which runs the face-landmark model in WebAssembly on this
+  device. Its model and runtime ship with the application and are never
+  downloaded while it is running.
 
 There is no mechanism by which data could leave the machine. This is a property
 of the code, not a policy promise.

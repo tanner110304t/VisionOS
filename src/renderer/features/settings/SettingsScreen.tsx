@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { InterventionMode } from '@shared/types/domain';
 import {
   collectedData,
-  neverCollectedData,
+  neverStoredData,
   processedButNotStoredData,
 } from '@core/privacy/dataInventory';
 import { Panel } from '@renderer/components/Panel';
@@ -114,7 +114,7 @@ export function SettingsScreen(): React.JSX.Element {
         )}
 
         <p className="panel-note">
-          Closing this window hides Vision Workload to the system tray; it keeps running and a
+          Closing this window hides Visual Recovery to the system tray; it keeps running and a
           session in progress continues. Pause or End stops the observation. Quit, from the tray
           menu, exits the application.
         </p>
@@ -239,7 +239,7 @@ export function SettingsScreen(): React.JSX.Element {
 
         <h3 style={{ marginTop: '1rem' }}>What is never stored</h3>
         <ul className="record-list">
-          {neverCollectedData.map((item) => (
+          {neverStoredData.map((item) => (
             <li key={item.label}>
               <span>
                 <strong>{item.label}</strong> — {item.detail}
@@ -319,8 +319,9 @@ export function SettingsScreen(): React.JSX.Element {
           <dd>{snapshot.isDevelopment ? 'Development' : 'Production'}</dd>
         </dl>
         <p className="panel-note" style={{ marginTop: '0.75rem' }}>
-          Vision Workload is a general wellness tool. It is not a medical device, does not diagnose
-          or treat any condition, and is not a substitute for an eye examination.
+          Visual Recovery is a general wellness tool and does not diagnose or treat eye conditions.
+          Persistent, sudden, one-sided, or severe symptoms should be evaluated by an eye-care
+          professional.
         </p>
       </Panel>
     </div>

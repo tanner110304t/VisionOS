@@ -17,5 +17,10 @@
     "electron.vite.config.ts",
     "vitest.config.ts",
     "eslint.config.js"
-  ]
+  ],
+  // Renderer tests belong to the web project, which has the DOM library. They
+  // are excluded here rather than in the glob above so that the reason is
+  // stated: including them would drag renderer source into a Node-only
+  // compilation and fail on `window`, `document`, and `MediaStream`.
+  "exclude": ["tests/renderer/**"]
 }

@@ -33,6 +33,30 @@ export interface BlinkObservation {
 }
 
 /**
+ * Records that the camera pipeline actually processed frames in this session.
+ *
+ * The single place `cameraEnabled` and `mode` are allowed to change, so the two
+ * can never disagree. Monotonic and idempotent: calling it repeatedly, or after
+ * the user turns the camera off, changes nothing further. Historical use is a
+ * fact about what happened, not a mirror of the current preference.
+ *
+ * Only an active session can be marked. A paused, ended, or interrupted session
+ * is not observing, so nothing can prove capture for it.
+ */
+export function markCameraUsed(state: SessionRuntimeState): SessionRuntimeState {
+  if (state.session.status !== 'active') {
+    return state;
+  }
+  if (state.session.cameraEnabled && state.session.mode === 'activity-and-camera') {
+    return state;
+  }
+  return {
+    ...state,
+    session: { ...state.session, cameraEnabled: true, mode: 'activity-and-camera' },
+  };
+}
+
+/**
  * Folds an aggregate blink observation into the session.
  *
  * Only counts and durations arrive here; per-sample openness values never leave
@@ -68,8 +92,8 @@ export function startSession(params: StartSessionParams): SessionRuntimeState {
       activeDurationSeconds: 0,
       idleDurationSeconds: 0,
       meaningfulBreakCount: 0,
-      // Camera sensing is not implemented; a session can only ever be
-      // activity-only until an optional camera pipeline exists.
+      // A session starts having proven nothing about the camera. These become
+      // true only once frames are actually processed — see `markCameraUsed`.
       cameraEnabled: false,
       mode: 'activity-only',
       closureReason: null,

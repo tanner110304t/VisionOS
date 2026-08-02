@@ -31,7 +31,7 @@ describe('an unreadable store takes over the whole window', () => {
     mount(createFakeApi(blocked));
 
     await screen.findByRole('heading', { name: /could not be read/i });
-    expect(screen.queryByText(/Welcome to Vision Workload/i)).toBeNull();
+    expect(screen.queryByText(/Welcome to Visual Recovery/i)).toBeNull();
   });
 
   it('says the file was preserved and that saving has stopped', async () => {
@@ -83,7 +83,7 @@ describe('deleting the unreadable data', () => {
     (await screen.findByRole('button', { name: /^delete all local data$/i })).click();
     (await screen.findByRole('button', { name: /yes, delete everything/i })).click();
 
-    await screen.findByText(/Welcome to Vision Workload/i);
+    await screen.findByText(/Welcome to Visual Recovery/i);
     expect(screen.queryByRole('heading', { name: /could not be read/i })).toBeNull();
     expect(api.calls.filter((call) => call === 'deleteAllData')).toHaveLength(1);
   });
@@ -100,7 +100,7 @@ describe('deleting the unreadable data', () => {
     await screen.findByText(/permission denied/i);
     expect(screen.getByText(/Nothing was deleted/i)).not.toBeNull();
     expect(screen.getByRole('heading', { name: /could not be read/i })).not.toBeNull();
-    expect(screen.queryByText(/Welcome to Vision Workload/i)).toBeNull();
+    expect(screen.queryByText(/Welcome to Visual Recovery/i)).toBeNull();
 
     // Retry is possible, and a second attempt really is a second call.
     const retry = screen.getByRole('button', { name: /yes, delete everything/i });
@@ -137,7 +137,7 @@ describe('a readable store is unaffected', () => {
   it('routes to onboarding when there is no storage error', async () => {
     mount(createFakeApi(makeSnapshot({ settings: makeSettings({ onboardingCompletedAt: null }) })));
 
-    await screen.findByText(/Welcome to Vision Workload/i);
+    await screen.findByText(/Welcome to Visual Recovery/i);
     expect(screen.queryByRole('heading', { name: /could not be read/i })).toBeNull();
   });
 

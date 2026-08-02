@@ -49,7 +49,7 @@ export function describeCameraState(state: CameraState): CameraPresentation {
       return {
         label: 'Camera permission denied',
         detail:
-          'Your system blocked camera access. Allow it for Vision Workload in your ' +
+          'Your system blocked camera access. Allow it for Visual Recovery in your ' +
           'operating-system privacy settings, then start a session again.',
         symbol: '✕',
         tone: 'warning',
@@ -57,7 +57,7 @@ export function describeCameraState(state: CameraState): CameraPresentation {
     case 'no-camera':
       return {
         label: 'No camera found',
-        detail: 'Vision Workload keeps working as a time-based break reminder.',
+        detail: 'Visual Recovery keeps working as a time-based break reminder.',
         symbol: '✕',
         tone: 'warning',
       };
@@ -81,6 +81,26 @@ export function describeCameraState(state: CameraState): CameraPresentation {
         detail: 'Break reminders still work. Try starting a session again.',
         symbol: '✕',
         tone: 'warning',
+      };
+    case 'camera-lost':
+      return {
+        label: 'Camera stopped unexpectedly',
+        detail:
+          'The camera was disconnected, taken by another application, or had its permission ' +
+          'withdrawn. Visual Recovery is trying to reopen it a few times, then will stop trying.',
+        symbol: '✕',
+        tone: 'warning',
+      };
+    case 'suspended':
+      return {
+        // Not "off": the user did not turn anything off, and monitoring comes
+        // back by itself. Saying "off" would suggest an action is needed.
+        label: 'Camera paused while locked',
+        detail:
+          'The camera was released because the screen locked or the computer slept. Your ' +
+          'session is still running and monitoring resumes when you return.',
+        symbol: '◌',
+        tone: 'neutral',
       };
     case 'disabled':
       return {
@@ -115,8 +135,23 @@ export function CameraStatusPanel({ snapshot }: { snapshot: AppSnapshot }): Reac
 
       {!snapshot.cameraFeaturesAvailable ? (
         <p className="notice notice--info">
-          Blink detection files are not installed, so Vision Workload is running as a time-based
+          Blink detection files are not installed, so Visual Recovery is running as a time-based
           break reminder. Everything else works as normal.
+        </p>
+      ) : null}
+
+      {/*
+        Said plainly rather than left to be inferred from a count that is not
+        moving. Every other failure here reports itself in the status pill; this
+        one shows "face detected" and a steady zero, which reads as a working
+        detector until you have watched it for a minute.
+      */}
+      {metrics.noBlinksDespiteSignal ? (
+        <p className="notice notice--warning">
+          Your eyes have been clearly visible for a while, but no blinks have been counted. That
+          almost certainly means blink detection has stopped working rather than that you have
+          stopped blinking. End the session and start a new one; if the count stays at zero, turn
+          camera monitoring off and report it. Break reminders are unaffected.
         </p>
       ) : null}
 

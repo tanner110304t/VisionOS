@@ -1,3 +1,4 @@
+import type { AdaptiveContext } from '@core/interventions/interventionPolicy';
 import type { ThresholdConfig } from '@shared/contracts/ipc';
 import type {
   Intervention,
@@ -9,6 +10,7 @@ import { defaultUserSettings } from '@core/domain/settings';
 import type {
   NotificationAdapter,
   NotificationDelivery,
+  NotificationOutcome,
   NotificationRequest,
   SensorStatus,
 } from '@core/sensors';
@@ -37,9 +39,17 @@ export class RecordingNotificationAdapter implements NotificationAdapter {
   /** Lets a test make delivery fail or be unsupported. */
   nextDelivery: NotificationDelivery = 'delivered';
 
-  notify(request: NotificationRequest): NotificationDelivery {
+  /** Set to make the adapter report a precise outcome, not just a delivery. */
+  nextReason: string | null = null;
+
+  notify(request: NotificationRequest): Promise<NotificationOutcome> {
     this.sent.push(request);
-    return this.nextDelivery;
+    const delivery = this.nextDelivery;
+    return Promise.resolve({
+      delivery,
+      state: delivery,
+      reason: this.nextReason ?? (delivery === 'delivered' ? null : 'test double refusal'),
+    });
   }
 }
 
@@ -99,6 +109,9 @@ export function makeIntervention(overrides: Partial<Intervention> = {}): Interve
     suggestedDurationSeconds: 20,
     deliveredAt: '2026-01-01T09:30:00.000Z',
     respondedAt: null,
+    origin: 'automatic',
+    perceivedRelief: null,
+    wasDisruptive: null,
     response: 'pending',
     notificationStatus: 'not-attempted',
     snoozedUntil: null,
@@ -118,6 +131,29 @@ export function makeCheckIn(overrides: Partial<SymptomCheckIn> = {}): SymptomChe
     focusingDifficulty: 2,
     headache: 0,
     optionalNotes: null,
+    ...overrides,
+  };
+}
+
+/**
+ * A neutral adaptive context: nothing suppressing, nothing accumulated.
+ *
+ * Tests that care about a specific interruption rule override the one field
+ * they are exercising, so a default that quietly suppressed everything would
+ * make every other test pass for the wrong reason.
+ */
+export function makeAdaptiveContext(overrides: Partial<AdaptiveContext> = {}): AdaptiveContext {
+  return {
+    calibration: 'sufficient',
+    completeBlinkShare: null,
+    personalCompleteBlinkShare: null,
+    recentReportedDiscomfort: null,
+    interventionsInLastHour: 0,
+    consecutiveDismissals: 0,
+    unresolvedRecommendations: 0,
+    localMinuteOfDay: 14 * 60,
+    focusModeActive: false,
+    secondsSinceRecoveryCompleted: null,
     ...overrides,
   };
 }

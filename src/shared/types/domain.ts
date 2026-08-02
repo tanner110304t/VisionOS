@@ -16,6 +16,8 @@ import type {
   interventionTriggerSchema,
   interventionTypeSchema,
   notificationStatusSchema,
+  interventionOriginSchema,
+  perceivedReliefSchema,
   loadCategorySchema,
   loadStateSchema,
   loadStatusSchema,
@@ -73,6 +75,8 @@ export type InterventionType = z.infer<typeof interventionTypeSchema>;
 export type InterventionResponse = z.infer<typeof interventionResponseSchema>;
 export type InterventionTrigger = z.infer<typeof interventionTriggerSchema>;
 export type NotificationStatus = z.infer<typeof notificationStatusSchema>;
+export type InterventionOrigin = z.infer<typeof interventionOriginSchema>;
+export type PerceivedRelief = z.infer<typeof perceivedReliefSchema>;
 export type Intervention = z.infer<typeof interventionSchema>;
 export type InterventionResponseInput = z.infer<typeof interventionResponseInputSchema>;
 

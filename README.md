@@ -1,4 +1,4 @@
-# Vision Workload
+# Visual Recovery
 
 A local-first desktop application that helps people who spend long stretches at a
 screen notice uninterrupted near-work and take short, ordinary breaks.
@@ -209,9 +209,11 @@ signing identities that do not exist for this project. See
 1. **Local-first.** Everything stays on this computer. There is no account, no
    server, no analytics, and no network call of any kind.
 2. **Nothing runs until you start it.** No session begins on launch.
-3. **Minimal input.** While a session runs, the app reads exactly one thing from
-   the system: seconds since your last keyboard or mouse input. It never reads
-   keystrokes, window titles, URLs, file names, or screen contents.
+3. **Minimal input.** With blink monitoring off, the app reads exactly one thing
+   from the system while a session runs: seconds since your last keyboard or
+   mouse input. With blink monitoring on, it additionally examines camera frames
+   on this device, discarding each one. It never reads keystrokes, window
+   titles, URLs, file names, or screen contents.
 4. **The camera is optional and off by default.** It is opened only when you have
    turned blink monitoring on _and_ a session is running. Frames are examined on
    this device and discarded — never written, never sent. Permission is refused

@@ -41,7 +41,7 @@ export function StorageRecoveryScreen({ detail }: { detail: string }): React.JSX
         <div className="content-column">
           <Panel title="Your saved data could not be read">
             <p role="alert">
-              Vision Workload could not read the file it stores your history in, so it has stopped
+              Visual Recovery could not read the file it stores your history in, so it has stopped
               saving anything new.
             </p>
             <p>

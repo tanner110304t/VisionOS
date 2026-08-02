@@ -399,6 +399,13 @@ input[type='checkbox'] {
   background: var(--surface-sunken);
 }
 
+/* Something is wrong and worth acting on, but nothing has failed outright. */
+.notice--warning {
+  color: var(--state-moderate);
+  border-color: color-mix(in srgb, var(--state-moderate) 45%, transparent);
+  background: color-mix(in srgb, var(--state-moderate) 10%, transparent);
+}
+
 .notice--suggestion {
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -469,4 +476,24 @@ input[type='checkbox'] {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ rescue entry */
+
+/*
+ * The one control that does not depend on the timing rules being right, so it
+ * is given its own row rather than being buried in a panel of statistics.
+ */
+.rescue {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.rescue__button {
+  align-self: flex-start;
+}
+
+.rescue__note {
+  margin: 0;
 }

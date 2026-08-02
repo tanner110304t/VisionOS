@@ -5,6 +5,7 @@ import type { Plugin } from 'vite';
 
 const alias = {
   '@shared': resolve('src/shared'),
+  '@main': resolve('src/main'),
   '@core': resolve('src/core'),
   '@infrastructure': resolve('src/infrastructure'),
   '@renderer': resolve('src/renderer'),

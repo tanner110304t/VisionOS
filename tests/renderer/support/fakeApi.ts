@@ -26,6 +26,10 @@ export function makeSettings(overrides: Partial<UserSettings> = {}): UserSetting
     dataRetentionPreference: 'keep-until-deleted',
     onboardingCompletedAt: '2026-01-01T09:00:00.000Z',
     closeToTrayNoticeShown: true,
+    quietHoursEnabled: false,
+    quietHoursStartMinute: 21 * 60,
+    quietHoursEndMinute: 8 * 60,
+    maximumInterventionsPerHour: 2,
     ...overrides,
   };
 }
@@ -48,6 +52,7 @@ export function makeSnapshot(overrides: Partial<AppSnapshot> = {}): AppSnapshot 
     mockSensorsEnabled: false,
     cameraFeaturesAvailable: false,
     cameraState: 'disabled',
+    captureAllowedByLifecycle: true,
     blinkMetrics: {
       sessionBlinkCount: 0,
       blinksPerMinute: null,
@@ -56,6 +61,7 @@ export function makeSnapshot(overrides: Partial<AppSnapshot> = {}): AppSnapshot 
       secondsSinceLastBlink: null,
       windowSeconds: 60,
       stale: true,
+      noBlinksDespiteSignal: false,
     },
     thresholds: {
       nearWorkModerateAfterSeconds: 1200,
@@ -191,6 +197,7 @@ export function createFakeApi(initial: AppSnapshot): FakeApi {
 
     reportBlinkObservation: () => record('reportBlinkObservation', unchanged()),
     reportCameraState: () => record('reportCameraState', unchanged()),
+    requestRescue: () => record('requestRescue', unchanged()),
     sendTestNotification: async () => {
       calls.push('sendTestNotification');
       await awaitGate();

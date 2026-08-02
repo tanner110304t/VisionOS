@@ -110,8 +110,41 @@ export interface NotificationRequest {
  */
 export type NotificationDelivery = 'delivered' | 'unsupported' | 'failed';
 
-/** Delivers a system notification, subject to the user's notification setting. */
+/**
+ * What became of a notification, in more detail than the persisted record keeps.
+ *
+ * The three `delivery` values are what a stored intervention carries and are
+ * unchanged. `state` is the live answer, and it separates cases the persisted
+ * form has to collapse — most importantly the difference between *refused* and
+ * *no answer at all*, which look identical from the outside and need completely
+ * different responses from the user.
+ *
+ * Every value here is something observed. There is deliberately no state
+ * meaning "we think we know why it was silent": silence is silence, and the
+ * candidate explanations belong in `reason` where they can be offered without
+ * being asserted.
+ */
+export type NotificationState = 'delivered' | 'unsupported' | 'failed' | 'timed-out';
+
+export interface NotificationOutcome {
+  /** The value recorded against the intervention. */
+  delivery: NotificationDelivery;
+  /** The precise outcome, for the user and the log. */
+  state: NotificationState;
+  /** Human-readable explanation, or null when nothing went wrong. */
+  reason: string | null;
+}
+
+/**
+ * Delivers a system notification, subject to the user's notification setting.
+ *
+ * `notify` is asynchronous because delivery is: an operating system reports a
+ * rejected notification after the call that created it returns. Resolving
+ * before that answer arrives would mean the returned value described the call
+ * rather than the outcome, and the application would report success for a
+ * notification the user never saw.
+ */
 export interface NotificationAdapter {
   readonly status: SensorStatus;
-  notify(request: NotificationRequest): NotificationDelivery;
+  notify(request: NotificationRequest): Promise<NotificationOutcome>;
 }

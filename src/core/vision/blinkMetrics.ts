@@ -90,6 +90,23 @@ export interface BlinkMetricsSummary {
   /** The window the rate describes, so the number has a stated meaning. */
   windowMs: number;
   stale: boolean;
+  /**
+   * True when the window holds ample usable signal and not one blink.
+   *
+   * Nobody sits at a screen for twenty seconds of clearly observed face without
+   * blinking. A count of zero over that much valid observation is therefore not
+   * a fact about the user; it is evidence that the detector has stopped working
+   * — a wedged phase, a baseline that no longer describes the eye, a threshold
+   * the signal no longer reaches.
+   *
+   * It is reported separately from every `rateUnavailableReason` because those
+   * all describe a *missing* signal, and this is the opposite: the signal is
+   * there and is being graded good. That is precisely why it needs saying. Every
+   * other failure announces itself somewhere in the interface, while this one
+   * shows a camera that says "face detected", a rate of zero, and a count that
+   * quietly never moves.
+   */
+  noBlinksDespiteSignal: boolean;
 }
 
 /**
@@ -117,6 +134,9 @@ export function summariseBlinkMetrics(
       state.lastBlinkAtMs === null || stale ? null : Math.max(0, nowMs - state.lastBlinkAtMs),
     windowMs: config.windowMs,
     stale,
+    // Measured on the same window as the rate, so it appears once there is
+    // enough observation to draw the conclusion and clears on the first blink.
+    noBlinksDespiteSignal: validMs >= config.minimumValidObservationMs && blinks === 0,
   };
 
   if (signal === 'camera-off' || signal === 'no-face' || signal === 'poor-signal') {

@@ -70,7 +70,7 @@ describe('migrating version 1 to the current version', () => {
 
     expect(result.value.migrated).toBe(true);
     // A version 1 document is carried through every intervening step.
-    expect(result.value.appliedSteps).toEqual(['1->2', '2->3']);
+    expect(result.value.appliedSteps).toEqual(['1->2', '2->3', '3->4', '4->5']);
     expect(result.value.state.sessions).toHaveLength(1);
     expect(result.value.state.interventions).toHaveLength(1);
     expect(result.value.state.checkIns).toHaveLength(1);
@@ -195,11 +195,188 @@ describe('migrating version 2 to version 3', () => {
     expect(result.value.state.settings.interventionMode).toBe('assist');
   });
 
-  it('applies only the one step from version 2', () => {
+  it('carries a version 2 document through the remaining steps', () => {
     const result = migrateToCurrent(v2Document(), defaultUserSettings);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.appliedSteps).toEqual(['2->3']);
+    expect(result.value.appliedSteps).toEqual(['2->3', '3->4', '4->5']);
+  });
+});
+
+describe('migrating version 3 to version 4', () => {
+  /** A v3 document whose sessions carry the contradiction v3 allowed. */
+  function v3Document(
+    sessions: {
+      blinkCount: number;
+      validObservationSeconds: number;
+      id: string;
+      /** What v3 stored: whether the *preference* was on when the session began. */
+      cameraEnabled?: boolean;
+    }[],
+  ): Record<string, unknown> {
+    const migrated = migrateToCurrent(v1Document(), defaultUserSettings);
+    if (!migrated.ok) throw new Error('fixture setup failed');
+    const template = migrated.value.state.sessions[0];
+    if (template === undefined) throw new Error('fixture setup failed');
+
+    return {
+      schemaVersion: 3,
+      settings: migrated.value.state.settings,
+      sessions: sessions.map((overrides) => ({
+        ...template,
+        ...overrides,
+        cameraEnabled: overrides.cameraEnabled ?? false,
+        // The v3 defect: `mode` was never updated, whatever happened.
+        mode: 'activity-only',
+      })),
+      interventions: [],
+      checkIns: migrated.value.state.checkIns,
+    };
+  }
+
+  it('repairs a session with blink observations', () => {
+    const result = migrateToCurrent(
+      v3Document([{ id: 'observed', blinkCount: 42, validObservationSeconds: 300 }]),
+      defaultUserSettings,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const session = result.value.state.sessions[0];
+    expect(session?.cameraEnabled).toBe(true);
+    expect(session?.mode).toBe('activity-and-camera');
+    // The observations themselves are preserved exactly.
+    expect(session?.blinkCount).toBe(42);
+    expect(session?.validObservationSeconds).toBe(300);
+  });
+
+  it('repairs a session with usable-signal time but no blinks', () => {
+    const result = migrateToCurrent(
+      v3Document([{ id: 'signal-only', blinkCount: 0, validObservationSeconds: 120 }]),
+      defaultUserSettings,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.state.sessions[0]?.cameraEnabled).toBe(true);
+  });
+
+  it('does not over-infer camera use for a session with no observations', () => {
+    // Zero observations prove nothing either way: the camera may have been off,
+    // or on and never producing a usable signal. Guessing would swap one false
+    // record for another.
+    const result = migrateToCurrent(
+      v3Document([{ id: 'quiet', blinkCount: 0, validObservationSeconds: 0 }]),
+      defaultUserSettings,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const session = result.value.state.sessions[0];
+    expect(session?.cameraEnabled).toBe(false);
+    expect(session?.mode).toBe('activity-only');
+  });
+
+  it('repairs only the contradictory sessions in a mixed document', () => {
+    const result = migrateToCurrent(
+      v3Document([
+        { id: 'observed', blinkCount: 10, validObservationSeconds: 60 },
+        { id: 'quiet', blinkCount: 0, validObservationSeconds: 0 },
+      ]),
+      defaultUserSettings,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.value.state.sessions[0]?.cameraEnabled).toBe(true);
+    expect(result.value.state.sessions[1]?.cameraEnabled).toBe(false);
+  });
+
+  it('clears an unproven camera claim rather than leaving a contradiction', () => {
+    /**
+     * The commonest legacy record: the user had the camera preference on, so v3
+     * wrote `cameraEnabled: true`, but `mode` stayed `activity-only` and no
+     * observations were ever recorded — the camera may have been refused,
+     * missing, or busy.
+     *
+     * Under the v4 meaning of the field ("the camera was actually used") there
+     * is no evidence for the claim, so it is cleared. Nothing proven is lost;
+     * an unproven assertion is.
+     */
+    const result = migrateToCurrent(
+      v3Document([
+        { id: 'preference-on', blinkCount: 0, validObservationSeconds: 0, cameraEnabled: true },
+      ]),
+      defaultUserSettings,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const session = result.value.state.sessions[0];
+    expect(session?.cameraEnabled).toBe(false);
+    expect(session?.mode).toBe('activity-only');
+  });
+
+  it('leaves no session where the two camera fields disagree', () => {
+    // The invariant the v4 schema enforces. If the migration could emit a
+    // contradictory record, every future read of that store would fail.
+    const result = migrateToCurrent(
+      v3Document([
+        { id: 'a', blinkCount: 5, validObservationSeconds: 30, cameraEnabled: false },
+        { id: 'b', blinkCount: 0, validObservationSeconds: 0, cameraEnabled: true },
+        { id: 'c', blinkCount: 0, validObservationSeconds: 0, cameraEnabled: false },
+        { id: 'd', blinkCount: 3, validObservationSeconds: 0, cameraEnabled: true },
+      ]),
+      defaultUserSettings,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    for (const session of result.value.state.sessions) {
+      expect(session.cameraEnabled).toBe(session.mode === 'activity-and-camera');
+    }
+  });
+
+  it('is deterministic: migrating the same document twice gives the same result', () => {
+    const document = v3Document([
+      { id: 'a', blinkCount: 7, validObservationSeconds: 40, cameraEnabled: false },
+      { id: 'b', blinkCount: 0, validObservationSeconds: 0, cameraEnabled: true },
+    ]);
+    const first = migrateToCurrent(document, defaultUserSettings);
+    const second = migrateToCurrent(document, defaultUserSettings);
+    expect(first.ok && second.ok).toBe(true);
+    if (!first.ok || !second.ok) return;
+    expect(first.value.state).toEqual(second.value.state);
+  });
+
+  it('is idempotent: a migrated document is already at rest', () => {
+    const migrated = migrateToCurrent(
+      v3Document([{ id: 'a', blinkCount: 7, validObservationSeconds: 40 }]),
+      defaultUserSettings,
+    );
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+
+    const again = migrateToCurrent(
+      { schemaVersion: 5, ...migrated.value.state },
+      defaultUserSettings,
+    );
+    expect(again.ok).toBe(true);
+    if (!again.ok) return;
+    expect(again.value.appliedSteps).toEqual([]);
+    expect(again.value.state).toEqual(migrated.value.state);
+  });
+
+  it('applies only the one step from version 3', () => {
+    const result = migrateToCurrent(
+      v3Document([{ id: 'a', blinkCount: 1, validObservationSeconds: 1 }]),
+      defaultUserSettings,
+    );
+    expect(result.ok && result.value.appliedSteps).toEqual(['3->4', '4->5']);
+  });
+
+  it('carries a version 1 document through every step', () => {
+    const result = migrateToCurrent(v1Document(), defaultUserSettings);
+    expect(result.ok && result.value.appliedSteps).toEqual(['1->2', '2->3', '3->4', '4->5']);
   });
 });
 
@@ -261,5 +438,76 @@ describe('refusing data this build cannot handle', () => {
       ],
     });
     expect(expectErr(migrateToCurrent(document, defaultUserSettings))).toContain('version 1');
+  });
+});
+
+describe('migrating version 4 to version 5', () => {
+  /**
+   * Version 5 adds the interruption controls. Settings only, so the risk is not
+   * that something is transformed wrongly — it is that an existing document
+   * stops parsing, which would present to the user as total data loss.
+   */
+  function v4Document(settingsOverrides: Record<string, unknown> = {}): Record<string, unknown> {
+    const {
+      quietHoursEnabled: _a,
+      quietHoursStartMinute: _b,
+      quietHoursEndMinute: _c,
+      maximumInterventionsPerHour: _d,
+      ...preV5Settings
+    } = defaultUserSettings;
+
+    return {
+      schemaVersion: 4,
+      settings: { ...preV5Settings, interventionIntensity: 'frequent', ...settingsOverrides },
+      sessions: [],
+      interventions: [],
+      checkIns: [],
+    };
+  }
+
+  it('reads a version 4 document that has none of the new fields', () => {
+    const result = migrateToCurrent(v4Document(), defaultUserSettings);
+    expect(result.ok).toBe(true);
+  });
+
+  it('fills the new settings from the defaults', () => {
+    const result = migrateToCurrent(v4Document(), defaultUserSettings);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.value.state.settings.quietHoursEnabled).toBe(
+      defaultUserSettings.quietHoursEnabled,
+    );
+    expect(result.value.state.settings.maximumInterventionsPerHour).toBe(
+      defaultUserSettings.maximumInterventionsPerHour,
+    );
+  });
+
+  it('leaves quiet hours off, so nobody is silenced by a window they did not choose', () => {
+    const result = migrateToCurrent(v4Document(), defaultUserSettings);
+    expect(result.ok && result.value.state.settings.quietHoursEnabled).toBe(false);
+  });
+
+  it('preserves every setting the user had already chosen', () => {
+    const result = migrateToCurrent(
+      v4Document({ interventionMode: 'assist', cameraFeaturesEnabled: true }),
+      defaultUserSettings,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.value.state.settings.interventionMode).toBe('assist');
+    expect(result.value.state.settings.cameraFeaturesEnabled).toBe(true);
+    expect(result.value.state.settings.interventionIntensity).toBe('frequent');
+  });
+
+  it('applies exactly one step from version 4', () => {
+    const result = migrateToCurrent(v4Document(), defaultUserSettings);
+    expect(result.ok && result.value.appliedSteps).toEqual(['4->5']);
+  });
+
+  it('refuses a document from a newer build rather than rewriting it', () => {
+    const result = migrateToCurrent({ ...v4Document(), schemaVersion: 6 }, defaultUserSettings);
+    expect(result.ok).toBe(false);
   });
 });

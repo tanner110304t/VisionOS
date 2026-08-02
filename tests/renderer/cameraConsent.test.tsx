@@ -49,7 +49,7 @@ describe('no camera is requested before explicit opt-in', () => {
     const media = stubMediaDevices();
     mount(createFakeApi(onboarding));
 
-    await screen.findByText(/Welcome to Vision Workload/i);
+    await screen.findByText(/Welcome to Visual Recovery/i);
     expect(media.calls).toBe(0);
   });
 
@@ -92,7 +92,7 @@ describe('no camera is requested before explicit opt-in', () => {
 describe('onboarding tells the truth about the camera', () => {
   async function reachCameraStep(api: FakeApi): Promise<void> {
     mount(api);
-    await screen.findByText(/Welcome to Vision Workload/i);
+    await screen.findByText(/Welcome to Visual Recovery/i);
     for (let step = 0; step < 3; step += 1) {
       (await screen.findByRole('button', { name: /^continue$/i })).click();
     }
@@ -101,7 +101,7 @@ describe('onboarding tells the truth about the camera', () => {
 
   it('no longer claims camera features are absent', async () => {
     mount(createFakeApi(onboarding));
-    await screen.findByText(/Welcome to Vision Workload/i);
+    await screen.findByText(/Welcome to Visual Recovery/i);
 
     // The old copy said camera features were "not part of this version".
     expect(screen.queryByText(/not part of this version/i)).toBeNull();
@@ -155,7 +155,7 @@ describe('onboarding tells the truth about the camera', () => {
 describe('the onboarding choice is recorded', () => {
   async function reachCameraStep(api: FakeApi): Promise<void> {
     mount(api);
-    await screen.findByText(/Welcome to Vision Workload/i);
+    await screen.findByText(/Welcome to Visual Recovery/i);
     for (let step = 0; step < 3; step += 1) {
       (await screen.findByRole('button', { name: /^continue$/i })).click();
     }

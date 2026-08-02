@@ -30,8 +30,9 @@ import type { IdFactory } from '@core/domain/identifiers';
 import type { LocalRepository } from '@core/domain/repository';
 import { defaultUserSettings } from '@core/domain/settings';
 import { definitionFor } from '@core/interventions/catalog';
-import type { InterventionPolicy } from '@core/interventions/interventionPolicy';
+import type { AdaptiveContext, InterventionPolicy } from '@core/interventions/interventionPolicy';
 import { applyRetention } from '@core/privacy/retention';
+import type { CalibrationStatus } from '@core/vision/calibrationState';
 import { evaluateLoads } from '@core/scoring';
 import type { ActivityMonitor, NotificationAdapter } from '@core/sensors';
 import {
@@ -39,6 +40,7 @@ import {
   applyTick,
   endSession,
   isOpenSession,
+  markCameraUsed,
   pauseSession,
   reconcileInterruptedSession,
   resumeSession,
@@ -63,6 +65,27 @@ const RECENT_RECORD_LIMIT = 20;
 const SNOOZE_SECONDS = 5 * 60;
 
 /**
+ * Whether a reported camera state proves the pipeline actually opened the
+ * camera and processed frames.
+ *
+ * `tracking`, `no-face`, and `poor-signal` are only ever reported after
+ * `getUserMedia` resolved and sampling began, so each is proof. `camera-lost`
+ * likewise: a track can only end if it existed, which means the device was
+ * opened and its indicator lit. `starting` is set *before* `getUserMedia`
+ * resolves, and every startup failure means capture never happened — so none of
+ * those count. `suspended` is a release, not an acquisition. A preference toggle
+ * proves nothing at all.
+ */
+function cameraStateProvesCapture(camera: CameraState): boolean {
+  return (
+    camera === 'tracking' ||
+    camera === 'no-face' ||
+    camera === 'poor-signal' ||
+    camera === 'camera-lost'
+  );
+}
+
+/**
  * Collapses the camera pipeline's state into the smaller vocabulary the metrics
  * layer reasons about. Every state that is not actively tracking a face counts
  * as no usable signal, which is what keeps absence out of the denominator.
@@ -77,12 +100,18 @@ function toSignalState(camera: CameraState): SignalState {
       return 'poor-signal';
     case 'starting':
       return 'starting';
+    // Everything below is time we did not see anything. A camera that was lost
+    // or released while the machine slept is reported to the user distinctly,
+    // but for the denominator it is indistinguishable from the camera being
+    // off — and it must be, or absence would read as time spent not blinking.
     case 'disabled':
     case 'permission-denied':
     case 'no-camera':
     case 'camera-busy':
     case 'model-unavailable':
     case 'initialisation-failed':
+    case 'camera-lost':
+    case 'suspended':
       return 'camera-off';
   }
 }
@@ -144,6 +173,17 @@ export interface MonitoringServiceDependencies {
   notifications: NotificationAdapter;
   thresholds: ThresholdConfig;
   environment: MonitoringEnvironment;
+  /**
+   * Whether the machine is in a state where capturing is allowed at all —
+   * false while locked, asleep, or quitting. Read fresh on every snapshot
+   * rather than cached, because it changes outside this service's control.
+   *
+   * The service does not enforce it; the main process refuses the permission
+   * and the renderer releases the camera. It appears here so the renderer can
+   * be told, and so the UI can explain a released camera instead of showing a
+   * status that has quietly stopped being true.
+   */
+  captureAllowedByLifecycle?: () => boolean;
   /** Called whenever the snapshot changes, so the main process can push it. */
   onChange?: (snapshot: AppSnapshot) => void;
   /** Called when a suggestion has just been created, for tray/notification use. */
@@ -187,6 +227,45 @@ export class MonitoringService {
   private cameraState: CameraState = 'disabled';
   /** Rolling blink window. Rebuilt per session; only aggregates are persisted. */
   private blinkMetrics: BlinkMetricsState = createBlinkMetricsState();
+
+  /* ------------------------------------------------ adaptive delivery state */
+
+  /**
+   * Epoch milliseconds of recent deliveries, pruned to the last hour.
+   *
+   * Deliberately not per-session. The hourly ceiling is a promise about how
+   * often the user is interrupted, and someone who ends a session and starts
+   * another has not stopped being the same person at the same desk. Resetting
+   * it per session would turn the ceiling into something a restart defeats.
+   */
+  private deliveryTimestampsMs: number[] = [];
+
+  /**
+   * Consecutive dismissals with no completion since. Drives the cooldown
+   * backoff. Survives session boundaries for the same reason as above.
+   */
+  private consecutiveDismissals = 0;
+
+  /**
+   * Recommendations that were dismissed, or completed with no relief reported.
+   * Feeds the persistent-pattern state, and through it the symptom guidance.
+   */
+  private unresolvedRecommendations = 0;
+
+  /**
+   * When a recovery was last *completed*, however it was initiated.
+   *
+   * Distinct from `lastDeliveredAt`, which records when the product last spoke.
+   * A user can complete a break long after being prompted, or without being
+   * prompted at all, and "should we suggest a break now?" depends on when they
+   * last took one rather than on when we last mentioned it.
+   */
+  private recoveryCompletedAtMs: number | null = null;
+
+  /** What the detector knows about the user's eyes, reported by the renderer. */
+  private calibration: CalibrationStatus = 'not-started';
+  /** Experimental completeness share. Reported, never allowed to trigger. */
+  private completeBlinkShare: number | null = null;
 
   /** Set when stored data is unreadable. Blocks writes until data is deleted. */
   private storageError: string | null = null;
@@ -259,6 +338,23 @@ export class MonitoringService {
   /** Sends a notification the user asked for, to prove delivery works. */
   sendTestNotification(): Promise<Result<AppSnapshot>> {
     return this.queue.run(() => this.sendTestNotificationInternal());
+  }
+
+  /**
+   * The user has asked for a recovery sequence themselves.
+   *
+   * Deliberately not routed through the intervention policy. Every rule in that
+   * policy answers "should we interrupt this person?", and the answer here is
+   * already known — they interrupted themselves. Applying a cooldown, an hourly
+   * ceiling, or quiet hours to a request the user just made would be the
+   * product refusing to help someone who asked for help, which no reading of
+   * the timing rules justifies.
+   *
+   * It is recorded with `origin: 'user-requested'` so it can never be pooled
+   * with automatic suggestions when judging whether the timing rules work.
+   */
+  requestRescue(): Promise<Result<AppSnapshot>> {
+    return this.queue.run(() => this.requestRescueInternal());
   }
 
   shutdown(): Promise<Result<void>> {
@@ -602,7 +698,14 @@ export class MonitoringService {
       respondedAt: toIsoTimestamp(now),
       snoozedUntil,
       postInterventionRating: request.postInterventionRating,
+      // Absent means the user was not asked or declined to say. Kept as null
+      // rather than defaulted to "same", which would be putting words in their
+      // mouth and would quietly bias every later comparison toward "no effect".
+      perceivedRelief: request.perceivedRelief ?? target.perceivedRelief,
+      wasDisruptive: request.wasDisruptive ?? target.wasDisruptive,
     };
+
+    this.recordResponseForAdaptation(updated, now);
     const interventions = this.interventions.map((item) =>
       item.id === updated.id ? updated : item,
     );
@@ -665,6 +768,26 @@ export class MonitoringService {
     this.lastDeliveredAt = null;
     this.storageError = null;
     this.storageWarning = null;
+
+    // Everything the user's own behaviour taught this process, cleared too.
+    //
+    // The button says "delete everything permanently", and until this existed
+    // that was not true: the rolling blink window, the experimental
+    // completeness share, the record of when they were last interrupted, their
+    // dismissal streak, and when they last took a break all survived in memory
+    // and went on steering the product. Someone who deletes their data and
+    // finds the application still counting their interruptions against them has
+    // been told something false, and none of it is any less theirs for having
+    // never reached the disk.
+    this.blinkMetrics = createBlinkMetricsState();
+    this.cameraState = 'disabled';
+    this.calibration = 'not-started';
+    this.completeBlinkShare = null;
+    this.deliveryTimestampsMs = [];
+    this.consecutiveDismissals = 0;
+    this.unresolvedRecommendations = 0;
+    this.recoveryCompletedAtMs = null;
+
     return ok(this.emit());
   }
 
@@ -701,6 +824,11 @@ export class MonitoringService {
     const now = this.deps.clock.now();
 
     this.cameraState = observation.cameraState;
+    this.calibration = observation.calibration;
+    // Stored for display only. `assessRecovery` excludes experimental factors
+    // from the total that decides whether to interrupt, so this cannot reach a
+    // delivery decision however it moves.
+    this.completeBlinkShare = observation.completeBlinkShare;
     this.blinkMetrics = recordObservation(this.blinkMetrics, {
       timestampMs: now.getTime(),
       validMs: observation.validObservationMs,
@@ -711,10 +839,20 @@ export class MonitoringService {
     // forcing a write of their own: they arrive every second or so, and writing
     // each one would defeat the point of a bounded checkpoint cadence.
     if (this.runtime !== null) {
-      this.runtime = applyBlinkObservation(this.runtime, {
+      // Historical camera use is recorded in the same synchronous step as the
+      // aggregates it explains. An observation carrying real signal is itself
+      // proof that capture happened, so this holds even if the camera-state
+      // message that would also have proved it never arrives or arrives later.
+      const provesCapture =
+        observation.blinkDelta > 0 ||
+        observation.validObservationMs > 0 ||
+        cameraStateProvesCapture(observation.cameraState);
+
+      const advanced = applyBlinkObservation(this.runtime, {
         blinkDelta: observation.blinkDelta,
         validObservationMs: observation.validObservationMs,
       });
+      this.runtime = provesCapture ? markCameraUsed(advanced) : advanced;
     }
 
     return Promise.resolve(ok(this.emit()));
@@ -726,26 +864,91 @@ export class MonitoringService {
       return Promise.resolve(err(parsed.error));
     }
     this.cameraState = parsed.value;
+    if (this.runtime !== null && cameraStateProvesCapture(parsed.value)) {
+      this.runtime = markCameraUsed(this.runtime);
+    }
     return Promise.resolve(ok(this.emit()));
   }
 
-  private sendTestNotificationInternal(): Promise<Result<AppSnapshot>> {
-    const delivery = this.deps.notifications.notify({
-      title: 'Vision Workload notifications are working',
-      body: 'This is what a suggestion will look like.',
+  /**
+   * Creates a user-requested recovery and makes it the pending suggestion, so
+   * the same prompt surface the automatic path uses can show it.
+   *
+   * A distance-viewing reset is offered because it is the action that addresses
+   * the most causes of end-of-day discomfort at once, and because it is the one
+   * this product can guide honestly — look at something genuinely far away. No
+   * claim is made or implied about why the user feels how they feel.
+   */
+  private async requestRescueInternal(): Promise<Result<AppSnapshot>> {
+    const writable = this.writableGuard();
+    if (!writable.ok) {
+      return err(writable.error);
+    }
+    if (this.runtime === null) {
+      return err('Start a session before asking for a recovery break.');
+    }
+    if (this.pendingIntervention !== null) {
+      // Already something on screen. Returning it rather than stacking a second
+      // prompt, so the button is idempotent rather than a way to queue prompts.
+      return ok(this.buildSnapshot());
+    }
+
+    const now = this.deps.clock.now();
+    const definition = definitionFor('distance-viewing-reset');
+    const rescue: Intervention = {
+      id: this.deps.createId(),
+      sessionId: this.runtime.session.id,
+      type: definition.type,
+      reason: 'You asked for a recovery break.',
+      trigger: 'user-requested',
+      suggestedDurationSeconds: this.deps.thresholds.distanceViewingResetSeconds,
+      deliveredAt: toIsoTimestamp(now),
+      respondedAt: null,
+      response: 'pending',
+      // No desktop notification: the user is already looking at the window.
+      notificationStatus: 'not-attempted',
+      snoozedUntil: null,
+      postInterventionRating: null,
+      origin: 'user-requested',
+      perceivedRelief: null,
+      wasDisruptive: null,
+    };
+
+    const persisted = await this.persistAndCommit({
+      interventions: [...this.interventions, rescue],
+    });
+    if (!persisted.ok) {
+      return persisted;
+    }
+
+    this.pendingIntervention = rescue;
+    // Deliberately does not touch `lastDeliveredAt`, the hourly count, or the
+    // dismissal state. Asking for help is not the product interrupting, and
+    // must not make the product quieter afterwards.
+    return ok(this.emit());
+  }
+
+  private async sendTestNotificationInternal(): Promise<Result<AppSnapshot>> {
+    // Carrying a real intervention id when one exists makes this exercise the
+    // production click route — restore, focus, and open that suggestion —
+    // rather than only the delivery half. No record is created or altered: the
+    // notification points at history that already exists.
+    const routable = this.interventions.at(-1) ?? null;
+
+    const outcome = await this.deps.notifications.notify({
+      title: 'Visual Recovery notifications are working',
+      body:
+        routable === null
+          ? 'This is what a suggestion will look like.'
+          : 'This is what a suggestion will look like. Click it to open your last suggestion.',
+      ...(routable === null ? {} : { interventionId: routable.id }),
     });
 
-    if (delivery === 'unsupported') {
-      return Promise.resolve(
-        err('This system does not support desktop notifications. Suggestions stay in the window.'),
-      );
+    if (outcome.state === 'delivered') {
+      return ok(this.emit());
     }
-    if (delivery === 'failed') {
-      return Promise.resolve(
-        err('The notification could not be shown. Suggestions will still appear in the window.'),
-      );
-    }
-    return Promise.resolve(ok(this.emit()));
+    // The adapter knows why; repeating it here is how the user finds out.
+    return err(outcome.reason ?? 'The notification could not be shown.');
   }
 
   /* ---------------------------------------------------------------- tick */
@@ -786,6 +989,7 @@ export class MonitoringService {
       pendingIntervention: this.pendingIntervention,
       lastDeliveredAt: this.lastDeliveredAt,
       blink: this.currentBlinkSignal(now),
+      adaptive: this.adaptiveContext(now),
       now,
     });
 
@@ -806,6 +1010,9 @@ export class MonitoringService {
             notificationStatus: 'not-attempted',
             snoozedUntil: null,
             postInterventionRating: null,
+            origin: 'automatic',
+            perceivedRelief: null,
+            wasDisruptive: null,
           };
 
     const checkpointDue =
@@ -846,6 +1053,10 @@ export class MonitoringService {
     if (newIntervention !== null) {
       this.pendingIntervention = newIntervention;
       this.lastDeliveredAt = newIntervention.deliveredAt;
+      // Counted once the suggestion is durably recorded, not when it was
+      // decided on: a delivery that failed to persist never reached the user
+      // and must not spend their hourly budget.
+      this.recordDelivery(now);
 
       // Passive mode keeps everything inside the window. Only assist mode is
       // allowed to interrupt with a system notification.
@@ -854,7 +1065,7 @@ export class MonitoringService {
 
       if (mayNotify) {
         const definition = definitionFor(newIntervention.type);
-        const delivery = this.deps.notifications.notify({
+        const outcome = await this.deps.notifications.notify({
           title: definition.title,
           body: newIntervention.reason,
           interventionId: newIntervention.id,
@@ -862,13 +1073,124 @@ export class MonitoringService {
         // The outcome of delivery is recorded on the intervention. A failed or
         // unsupported notification leaves the suggestion in place — only the
         // desktop nudge is missing, and that fact is not hidden.
-        await this.recordNotificationStatus(newIntervention, delivery);
+        await this.recordNotificationStatus(newIntervention, outcome.delivery);
       }
 
       this.deps.onInterventionDelivered?.(newIntervention);
     }
 
     return ok(this.emit());
+  }
+
+  /**
+   * Folds a response into the state that makes the product quieter or louder.
+   *
+   * Only automatic suggestions count. A rescue the user asked for says nothing
+   * about whether the timing rules are interrupting well — treating a dismissed
+   * rescue as evidence of bad timing would make the product back off from
+   * someone who is actively seeking help.
+   */
+  private recordResponseForAdaptation(intervention: Intervention, now: Date): void {
+    // Recorded for both origins, before the automatic-only gate below.
+    //
+    // A completed recovery is the same fact whoever asked for it: the user has
+    // just rested their eyes. Suggesting they do it again moments later is the
+    // product ignoring what it watched them do. The rescue path is where this
+    // actually bit — it sets no delivery time, so before this the very next
+    // tick could fire an automatic suggestion at someone who had that instant
+    // finished a break they requested themselves.
+    if (intervention.response === 'completed') {
+      this.recoveryCompletedAtMs = now.getTime();
+    }
+
+    // Everything below is evidence about the *timing rules*, and a recovery the
+    // user asked for says nothing about them.
+    if (intervention.origin !== 'automatic') {
+      return;
+    }
+
+    if (intervention.response === 'completed') {
+      this.consecutiveDismissals = 0;
+      // Completed and no relief reported leaves the pattern unresolved. A user
+      // who said they felt better has resolved it; one who was never asked has
+      // told us nothing, and "nothing" is not "resolved".
+      if (intervention.perceivedRelief === 'better') {
+        this.unresolvedRecommendations = 0;
+      } else {
+        this.unresolvedRecommendations += 1;
+      }
+      return;
+    }
+
+    if (intervention.response === 'dismissed') {
+      this.consecutiveDismissals += 1;
+      this.unresolvedRecommendations += 1;
+    }
+    // A snooze is neither. The user has deferred, not refused, so nothing about
+    // how willing they are to be interrupted has changed.
+  }
+
+  /* --------------------------------------------- adaptive delivery context */
+
+  /**
+   * The live facts the adaptive policy cannot derive for itself.
+   *
+   * Assembled here because every one of them is a property of the running
+   * application rather than of the session or the rules: how often the user has
+   * already been interrupted, whether they have been dismissing prompts, what
+   * the detector currently knows, and the local time.
+   */
+  private adaptiveContext(now: Date): AdaptiveContext {
+    this.pruneDeliveries(now);
+    return {
+      calibration: this.calibration,
+      completeBlinkShare: this.completeBlinkShare,
+      // No per-user completeness baseline is modelled yet, so the completeness
+      // factor stands down entirely. It is experimental in any case and is
+      // excluded from delivery decisions by `assessRecovery`; leaving this null
+      // means it is not even computed, rather than computed and then discarded.
+      personalCompleteBlinkShare: null,
+      recentReportedDiscomfort: this.recentReportedDiscomfort(now),
+      interventionsInLastHour: this.deliveryTimestampsMs.length,
+      consecutiveDismissals: this.consecutiveDismissals,
+      unresolvedRecommendations: this.unresolvedRecommendations,
+      secondsSinceRecoveryCompleted:
+        this.recoveryCompletedAtMs === null
+          ? null
+          : (now.getTime() - this.recoveryCompletedAtMs) / 1000,
+      localMinuteOfDay: now.getHours() * 60 + now.getMinutes(),
+      // No focus-mode control exists yet. Reported as false rather than omitted
+      // so the policy has one shape, and deliberately not surfaced in settings:
+      // a control that does nothing is worse than no control.
+      focusModeActive: false,
+    };
+  }
+
+  private pruneDeliveries(now: Date): void {
+    const cutoff = now.getTime() - 60 * 60 * 1000;
+    this.deliveryTimestampsMs = this.deliveryTimestampsMs.filter((timestamp) => timestamp > cutoff);
+  }
+
+  /**
+   * The worst discomfort the user has reported in the last hour, or null.
+   *
+   * Bounded to an hour because a rating from this morning is not a fact about
+   * now, and letting it persist would keep recommending recovery all day on the
+   * strength of one bad moment.
+   */
+  private recentReportedDiscomfort(now: Date): number | null {
+    const cutoff = now.getTime() - 60 * 60 * 1000;
+    const recent = this.checkIns.filter((checkIn) => Date.parse(checkIn.recordedAt) > cutoff);
+    if (recent.length === 0) {
+      return null;
+    }
+    return Math.max(...recent.map((checkIn) => checkIn.overallDiscomfort));
+  }
+
+  /** Records that a suggestion went out, for the hourly ceiling. */
+  private recordDelivery(now: Date): void {
+    this.deliveryTimestampsMs.push(now.getTime());
+    this.pruneDeliveries(now);
   }
 
   /**
@@ -917,6 +1239,7 @@ export class MonitoringService {
         summary.msSinceLastBlink === null ? null : Math.floor(summary.msSinceLastBlink / 1000),
       windowSeconds: Math.floor(defaultBlinkMetricsConfig.windowMs / 1000),
       stale: summary.stale,
+      noBlinksDespiteSignal: summary.noBlinksDespiteSignal,
     };
   }
 
@@ -1010,6 +1333,7 @@ export class MonitoringService {
       mockSensorsEnabled: this.deps.environment.mockSensorsEnabled,
       cameraFeaturesAvailable: this.deps.environment.cameraFeaturesAvailable,
       cameraState: this.cameraState,
+      captureAllowedByLifecycle: this.deps.captureAllowedByLifecycle?.() ?? true,
       blinkMetrics: this.buildBlinkMetrics(now),
       thresholds: this.deps.thresholds,
       settings: { ...this.settings },

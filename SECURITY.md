@@ -75,10 +75,29 @@ No feature in this version needs a permission, so a request means something is
 wrong. This is verified at runtime: launching the app logs denials for `media`,
 `geolocation`, and `web-app-installation` probes made by Chromium at startup.
 
-**The camera is gated here, not merely in the UI.** `media` is granted only
-while the user's own camera-monitoring setting is on and the bundled model
-assets are present. With the setting off, renderer code calling `getUserMedia`
-is refused by the main process. Every other permission is still denied outright.
+**The camera is gated here, not merely in the UI.** The decision is a pure
+function in [`src/main/security/mediaPermissionPolicy.ts`](src/main/security/mediaPermissionPolicy.ts),
+so every branch is unit-tested without a browser window. It starts denied and
+grants only when **all** of the following hold:
+
+- the request is for `media`, from the application's own `WebContents`, on the
+  application's own origin;
+- the requested media is **video only** — a request naming `audio`, or mixing
+  audio with video, is refused outright rather than partially granted;
+- the verified model assets are present;
+- the user has explicitly turned camera monitoring on;
+- a session is **actively running** — a stored preference is not consent to
+  observe right now, and a paused session is not an active one;
+- the lifecycle permits capture — not quitting, not locked, not asleep.
+
+With any of those false, renderer code calling `getUserMedia` is refused by the
+main process. Every other permission is still denied outright. Denial logs carry
+a reason category and nothing else — no URL, no origin, no frame content.
+
+**Lock and sleep release the camera.** `powerMonitor` lock/suspend events clear
+the lifecycle flag, which both refuses new permission requests and tells the
+renderer — through the snapshot — to stop the stream it already holds. The
+session itself keeps running; only observation stops.
 
 ### Content Security Policy changes for local inference
 
@@ -91,10 +110,33 @@ Two directives were widened, both minimally:
   fetch its own bundled WASM and model. No remote origin is permitted.
 
 In production the renderer is served over a custom `app://` scheme registered as
-standard and secure, reading only from the build output directory and refusing
-any path that escapes it. This exists because Chromium blocks `fetch()` on
-`file://`, and the alternative would have been relaxing `webSecurity` — which was
-not done.
+standard and secure, reading only from the build output directory. This exists
+because Chromium blocks `fetch()` on `file://`, and the alternative would have
+been relaxing `webSecurity` — which was not done.
+
+Path handling lives in
+[`src/main/security/appProtocolPath.ts`](src/main/security/appProtocolPath.ts)
+and is pure, so every hostile input is testable without a running handler:
+
+- Only `GET` and `HEAD`, only the expected host.
+- **Traversal is refused on the raw URL string, before parsing.** Node's WHATWG
+  `URL` silently collapses `..` — including `%2e%2e`, which it treats as a dot —
+  so by the time `pathname` is read, an escape attempt has already been rewritten
+  into an innocent-looking path. That is contained, but it means the attempt
+  would be quietly served as a _different file_. Reading the raw string refuses
+  it instead.
+- Decoded exactly once, so double-encoding (`%252e%252e`) cannot reveal a climb
+  on a later pass.
+- Backslashes are treated as separators (they are, on Windows); drive letters,
+  UNC-style paths, and NUL bytes are refused.
+- Containment is checked segment-wise via `path.relative`, not by string prefix —
+  a sibling directory such as `renderer-evil` shares the prefix and would
+  otherwise have passed.
+- The resolved file is confirmed inside the asset root **after** symbolic links
+  are followed, so a link planted inside the root cannot read outside it.
+
+Refusals return a bare 404. The reason is logged; nothing about the path is
+echoed back.
 
 ## Content Security Policy
 
@@ -105,11 +147,15 @@ Production:
 
 ```
 default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline';
-img-src 'self' data:; font-src 'self'; connect-src 'none';
+img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:;
+font-src 'self'; connect-src 'self';
 object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 ```
 
-`connect-src 'none'` means the renderer cannot make a network request at all.
+`connect-src 'self'` allows the renderer to fetch its **own** bundled assets —
+the face-landmark model and the WASM runtime, served over the `app://` origin.
+No remote origin is permitted by any directive, so this is not network access in
+the ordinary sense: there is nowhere off-device for a request to go.
 `style-src` allows inline styles because React writes `style` attributes; this is
 the one relaxation, and it does not permit script execution.
 
@@ -129,10 +175,13 @@ No remote content is ever loaded. The renderer is built and shipped locally.
 ## Network
 
 There are **no network calls**. No analytics, no telemetry, no crash reporting,
-no update check, no font or asset CDN. `connect-src 'none'` enforces this in the
+no update check, no font or asset CDN. `connect-src 'self'` enforces this in the
 renderer, and the main process contains no HTTP client.
 
-The only runtime dependency is `zod`, a pure-JavaScript validation library.
+There are two runtime dependencies: `zod`, a pure-JavaScript validation library,
+and `@mediapipe/tasks-vision` (Apache-2.0), which runs the face-landmark model
+entirely in WebAssembly on this device. Its runtime and model are copied into
+the build; neither is fetched at run time, and it makes no network calls.
 
 ## Data handling
 

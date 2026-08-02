@@ -50,6 +50,8 @@ export const IpcChannel = {
   BlinkObservation: 'camera:blink-observation',
   /** Renderer → main: the camera pipeline's state changed. */
   CameraStateChanged: 'camera:state-changed',
+  /** Renderer → main: the user asked for a recovery break themselves. */
+  RescueRequest: 'recovery:rescue-request',
   /** Renderer → main: send a test desktop notification. */
   NotificationTest: 'notification:test',
   SnapshotChanged: 'app:snapshot-changed',
@@ -84,6 +86,8 @@ export interface VisionWorkloadApi {
   reportBlinkObservation(input: BlinkObservationInput): Promise<IpcResult<AppSnapshot>>;
   reportCameraState(state: CameraState): Promise<IpcResult<AppSnapshot>>;
   sendTestNotification(): Promise<IpcResult<AppSnapshot>>;
+  /** The user asked for a recovery break themselves. */
+  requestRescue(): Promise<IpcResult<AppSnapshot>>;
   onSnapshotChanged(listener: (snapshot: AppSnapshot) => void): () => void;
   onNavigateRequested(listener: (target: NavigationTarget) => void): () => void;
   onInterventionFocusRequested(listener: (interventionId: string) => void): () => void;

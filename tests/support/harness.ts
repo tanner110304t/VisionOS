@@ -4,6 +4,7 @@ import type { PersistedState } from '@shared/types/domain';
 import type { Result } from '@shared/types/result';
 import { createFixedClock } from '@core/domain/clock';
 import { createSequentialIdFactory } from '@core/domain/identifiers';
+import { AdaptiveInterventionPolicy } from '@core/interventions/adaptiveInterventionPolicy';
 import { NearWorkInterventionPolicy } from '@core/interventions/nearWorkInterventionPolicy';
 import { ScriptedActivityMonitor } from '@core/sensors/mockSensors';
 import { MonitoringService } from '@core/sessions/monitoringService';
@@ -27,6 +28,17 @@ export interface HarnessOptions {
   cameraFeaturesAvailable?: boolean;
   /** Lets a test isolate one rule by pushing the others out of reach. */
   thresholds?: Partial<ThresholdConfig>;
+  /** Stands in for the main process's lock, sleep, and quit state. */
+  captureAllowedByLifecycle?: () => boolean;
+  /**
+   * Which decision path to run.
+   *
+   * Defaults to the legacy near-work policy so the existing suites keep testing
+   * the rules they were written for. `adaptive` selects what `main.ts` actually
+   * constructs, and the suites that assert production delivery behaviour use it
+   * explicitly — a default would hide which tests cover the shipped path.
+   */
+  policy?: 'legacy' | 'adaptive';
 }
 
 export function createHarness(options: HarnessOptions = {}): Harness {
@@ -40,7 +52,10 @@ export function createHarness(options: HarnessOptions = {}): Harness {
     clock,
     createId: createSequentialIdFactory('id'),
     activityMonitor: activity,
-    policy: new NearWorkInterventionPolicy(),
+    policy:
+      options.policy === 'adaptive'
+        ? new AdaptiveInterventionPolicy()
+        : new NearWorkInterventionPolicy(),
     notifications,
     thresholds: { ...testThresholds, ...options.thresholds },
     environment: {
@@ -50,6 +65,9 @@ export function createHarness(options: HarnessOptions = {}): Harness {
       mockSensorsEnabled: options.mockSensorsEnabled ?? false,
       cameraFeaturesAvailable: options.cameraFeaturesAvailable ?? true,
     },
+    ...(options.captureAllowedByLifecycle === undefined
+      ? {}
+      : { captureAllowedByLifecycle: options.captureAllowedByLifecycle }),
   });
 
   return {

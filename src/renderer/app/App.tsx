@@ -66,7 +66,7 @@ export function App(): React.JSX.Element {
 
       <header className="app-header">
         <div className="app-brand">
-          <strong>Vision Workload</strong>
+          <strong>Visual Recovery</strong>
           <span className="panel-note">wellness tool · not a medical device</span>
         </div>
         <nav className="app-nav">

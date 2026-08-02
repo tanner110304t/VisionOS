@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   collectedData,
-  neverCollectedData,
+  neverStoredData,
   processedButNotStoredData,
 } from '@core/privacy/dataInventory';
 
@@ -15,7 +15,7 @@ import {
  * than no claim.
  */
 
-const allItems = [...collectedData, ...processedButNotStoredData, ...neverCollectedData];
+const allItems = [...collectedData, ...processedButNotStoredData, ...neverStoredData];
 const allText = allItems
   .map((item) => `${item.label} ${item.detail}`)
   .join(' ')
@@ -56,9 +56,9 @@ describe('camera processing is disclosed accurately', () => {
   it('keeps processed-but-not-stored separate from never-collected', () => {
     // Collapsing these two is how the original false claim arose.
     expect(processedButNotStoredData.length).toBeGreaterThan(0);
-    expect(neverCollectedData.length).toBeGreaterThan(0);
+    expect(neverStoredData.length).toBeGreaterThan(0);
     const processedLabels = processedButNotStoredData.map((item) => item.label);
-    const neverLabels = neverCollectedData.map((item) => item.label);
+    const neverLabels = neverStoredData.map((item) => item.label);
     expect(processedLabels.some((label) => neverLabels.includes(label))).toBe(false);
   });
 });
@@ -85,13 +85,13 @@ describe('the persisted aggregates are declared', () => {
 
 describe('prohibited visual data is named explicitly', () => {
   it('states that no image or video is saved or sent', () => {
-    const images = neverCollectedData.find((item) => /camera images/i.test(item.label));
+    const images = neverStoredData.find((item) => /camera images/i.test(item.label));
     expect(images?.detail.toLowerCase()).toMatch(/saved|written/);
     expect(images?.detail.toLowerCase()).toContain('sent');
   });
 
   it('states that facial geometry is never saved', () => {
-    const geometry = neverCollectedData.find((item) => /face measurements/i.test(item.label));
+    const geometry = neverStoredData.find((item) => /face measurements/i.test(item.label));
     expect(geometry).toBeDefined();
     expect(geometry?.detail.toLowerCase()).toMatch(/landmark|geometry/);
   });

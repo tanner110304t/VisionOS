@@ -9,7 +9,12 @@ import {
   startSession,
   type SessionRuntimeState,
 } from '@core/sessions/sessionState';
-import { makeIntervention, START_TIME, testThresholds } from '../support/fixtures';
+import {
+  makeAdaptiveContext,
+  makeIntervention,
+  START_TIME,
+  testThresholds,
+} from '../support/fixtures';
 import type { BlinkSignal } from '@core/interventions/interventionPolicy';
 
 const policy = new NearWorkInterventionPolicy();
@@ -43,6 +48,8 @@ function decide(options: {
     thresholds: testThresholds,
     pendingIntervention: options.pendingIntervention ?? null,
     lastDeliveredAt: options.lastDeliveredAt ?? null,
+    // The legacy policy ignores this; it is required by the shared input.
+    adaptive: makeAdaptiveContext(),
     // No camera by default, which is the degraded mode most tests describe.
     blink: {
       blinksPerMinute: null,

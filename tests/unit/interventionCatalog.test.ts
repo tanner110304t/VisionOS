@@ -5,7 +5,7 @@ import { NearWorkInterventionPolicy } from '@core/interventions/nearWorkInterven
 import { defaultUserSettings } from '@core/domain/settings';
 import { evaluateLoads } from '@core/scoring';
 import { applyTick, startSession, type SessionRuntimeState } from '@core/sessions/sessionState';
-import { START_TIME, testThresholds } from '../support/fixtures';
+import { makeAdaptiveContext, START_TIME, testThresholds } from '../support/fixtures';
 
 function workedFor(seconds: number): SessionRuntimeState {
   let state = startSession({ id: 'session-1', startedAt: START_TIME });
@@ -55,6 +55,7 @@ describe('the catalog only claims what a policy can deliver', () => {
       thresholds: testThresholds,
       pendingIntervention: null,
       lastDeliveredAt: null,
+      adaptive: makeAdaptiveContext(),
       blink: { blinksPerMinute: null, secondsSinceLastBlink: null, validObservationSeconds: 0 },
       now: START_TIME,
     });

@@ -63,6 +63,7 @@ export const visionWorkloadApi: VisionWorkloadApi = {
   reportCameraState: (state: CameraState) =>
     invoke<AppSnapshot>(IpcChannel.CameraStateChanged, state),
   sendTestNotification: () => invoke<AppSnapshot>(IpcChannel.NotificationTest),
+  requestRescue: () => invoke<AppSnapshot>(IpcChannel.RescueRequest),
   // The main process is the only sender on these channels, so the payload is
   // asserted here rather than re-validated in the sandboxed preload.
   onSnapshotChanged: (listener: (snapshot: AppSnapshot) => void) =>

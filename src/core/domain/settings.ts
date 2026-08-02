@@ -16,6 +16,15 @@ export const defaultUserSettings: UserSettings = {
   dataRetentionPreference: 'keep-until-deleted',
   onboardingCompletedAt: null,
   closeToTrayNoticeShown: false,
+  // Off by default. A quiet-hours window nobody asked for is a product that
+  // silently stops working at a time the user cannot predict.
+  quietHoursEnabled: false,
+  quietHoursStartMinute: 21 * 60,
+  quietHoursEndMinute: 8 * 60,
+  // Two an hour. Low enough that the product stays something people leave
+  // running, and the ceiling matters far more than the floor: an assistant that
+  // is ignored delivers nothing however good its timing is.
+  maximumInterventionsPerHour: 2,
 };
 
 /** Multiplies the intervention cooldown so intensity is a real, inspectable rule. */
