@@ -21,6 +21,60 @@ export interface SessionRuntimeState {
   currentIdleRunSeconds: number;
   /** Guards against crediting the same idle stretch as several breaks. */
   breakCreditedForCurrentIdleRun: boolean;
+  /** Completed blinks observed this session. Zero without a camera. */
+  blinkCount: number;
+  /** Milliseconds during which a usable face signal actually existed. */
+  validObservationMs: number;
+}
+
+export interface BlinkObservation {
+  blinkDelta: number;
+  validObservationMs: number;
+}
+
+/**
+ * Records that the camera pipeline actually processed frames in this session.
+ *
+ * The single place `cameraEnabled` and `mode` are allowed to change, so the two
+ * can never disagree. Monotonic and idempotent: calling it repeatedly, or after
+ * the user turns the camera off, changes nothing further. Historical use is a
+ * fact about what happened, not a mirror of the current preference.
+ *
+ * Only an active session can be marked. A paused, ended, or interrupted session
+ * is not observing, so nothing can prove capture for it.
+ */
+export function markCameraUsed(state: SessionRuntimeState): SessionRuntimeState {
+  if (state.session.status !== 'active') {
+    return state;
+  }
+  if (state.session.cameraEnabled && state.session.mode === 'activity-and-camera') {
+    return state;
+  }
+  return {
+    ...state,
+    session: { ...state.session, cameraEnabled: true, mode: 'activity-and-camera' },
+  };
+}
+
+/**
+ * Folds an aggregate blink observation into the session.
+ *
+ * Only counts and durations arrive here; per-sample openness values never leave
+ * the renderer's detector. Observations are ignored unless the session is
+ * actively running, so a paused session cannot accumulate blink time.
+ */
+export function applyBlinkObservation(
+  state: SessionRuntimeState,
+  observation: BlinkObservation,
+): SessionRuntimeState {
+  if (state.session.status !== 'active') {
+    return state;
+  }
+  return {
+    ...state,
+    blinkCount: state.blinkCount + Math.max(0, observation.blinkDelta),
+    validObservationMs: state.validObservationMs + Math.max(0, observation.validObservationMs),
+  };
 }
 
 export interface StartSessionParams {
@@ -38,8 +92,8 @@ export function startSession(params: StartSessionParams): SessionRuntimeState {
       activeDurationSeconds: 0,
       idleDurationSeconds: 0,
       meaningfulBreakCount: 0,
-      // Camera sensing is not implemented; a session can only ever be
-      // activity-only until an optional camera pipeline exists.
+      // A session starts having proven nothing about the camera. These become
+      // true only once frames are actually processed — see `markCameraUsed`.
       cameraEnabled: false,
       mode: 'activity-only',
       closureReason: null,
@@ -48,6 +102,8 @@ export function startSession(params: StartSessionParams): SessionRuntimeState {
     longestContinuousNearWorkSeconds: 0,
     currentIdleRunSeconds: 0,
     breakCreditedForCurrentIdleRun: false,
+    blinkCount: 0,
+    validObservationMs: 0,
   };
 }
 
@@ -115,6 +171,8 @@ export function toPersistedSession(
     currentIdleRunSeconds: state.currentIdleRunSeconds,
     breakCreditedForCurrentIdleRun: state.breakCreditedForCurrentIdleRun,
     checkpointedAt: toIsoTimestamp(checkpointedAt),
+    blinkCount: state.blinkCount,
+    validObservationSeconds: Math.floor(state.validObservationMs / 1000),
   };
 }
 

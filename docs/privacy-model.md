@@ -11,9 +11,14 @@ Everything happens on the user's computer.
 - No account, no login, no device identifier.
 - No server, no sync, no backup.
 - No analytics, telemetry, crash reporting, or update check.
-- No network calls at all. The renderer's CSP sets `connect-src 'none'`, and the
-  main process contains no HTTP client.
-- The single runtime dependency is `zod`, a pure-JavaScript validation library.
+- No network calls at all. The renderer's CSP sets `connect-src 'self'`, which
+  permits only the application's own bundled assets — the face-landmark model
+  and WASM runtime, served from the `app://` origin. No remote origin is
+  reachable, and the main process contains no HTTP client.
+- Two runtime dependencies: `zod` for validation, and `@mediapipe/tasks-vision`
+  (Apache-2.0), which runs the face-landmark model in WebAssembly on this
+  device. Its model and runtime ship with the application and are never
+  downloaded while it is running.
 
 There is no mechanism by which data could leave the machine. This is a property
 of the code, not a policy promise.
@@ -23,8 +28,12 @@ of the code, not a policy promise.
 - **Nothing is observed until the user presses Start.** No session begins on
   launch, and launching at startup does not start a session either.
 - **Onboarding states the boundary first** — what the app does, what it does not
-  do, that it is not a medical device, and that the camera is optional and absent.
-  It asks for no permission of any kind.
+  do, and that it is not a medical device — before it asks anything.
+- **Camera monitoring is a separate, explicit choice** on its own onboarding
+  step, presented with equal weight against continuing without it. Choosing it
+  records a preference; it does not open the camera. No operating-system
+  permission is requested by any screen merely rendering, and none is requested
+  at all if the user declines.
 - **Pause genuinely stops accumulation.** It is not a label; the state machine
   accumulates nothing while paused, and this is covered by tests.
 - **The master switch ends a running session**, rather than merely hiding it.
@@ -49,32 +58,62 @@ cannot drift apart.
 
 ## What is never collected
 
-| Never collected                     | Note                                                             |
-| ----------------------------------- | ---------------------------------------------------------------- |
-| Camera images                       | No camera is opened; no frame is ever written                    |
-| Keystrokes or typed text            | Only _time since_ last input is read — there is no keyboard hook |
-| Screenshots                         | Screen contents are never captured                               |
-| Websites, window titles, file names | None are read                                                    |
-| Identity                            | No account, login, or device identifier                          |
-| Network telemetry                   | Nothing is sent anywhere                                         |
+| Never collected                     | Note                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| Camera images                       | Frames are examined transiently and discarded; none is ever written or sent |
+| Face measurements                   | No landmark data or facial geometry is written or sent                      |
+| Keystrokes or typed text            | Only _time since_ last input is read — there is no keyboard hook            |
+| Screenshots                         | Screen contents are never captured                                          |
+| Websites, window titles, file names | None are read                                                               |
+| Identity                            | No account, login, or device identifier                                     |
+| Network telemetry                   | Nothing is sent anywhere                                                    |
 
-**The one system input.** While a session runs, the application calls
+**The always-on system input.** While a session runs, the application calls
 `powerMonitor.getSystemIdleTime()` — an integer number of seconds since the last
 keyboard or pointer input. That single number is the entire basis for telling
-working time from break time. It carries no content.
+working time from break time. It carries no content, and it is the only input
+used when blink monitoring is off.
+
+**The optional camera input.** When — and only when — the user has turned blink
+monitoring on _and_ a session is active, the renderer opens the camera and
+examines frames on this device. Nothing about that is implied by installing the
+application or by starting a session alone. Processing and persistence are
+distinct: frames _are_ processed, and are _never_ stored or transmitted.
 
 ## Camera opt-in
 
-Camera features are **not implemented**. In this version:
+Blink monitoring is **implemented and optional**. It is off until the user turns
+it on, and these rules are enforced, not merely intended:
 
-- No camera code exists anywhere in the repository.
-- Camera permission requests are **denied at the Electron session level**, so
-  even a compromised renderer calling `getUserMedia` would be refused.
-- The settings toggle is disabled in the UI _and_ the IPC schema rejects
-  `cameraFeaturesEnabled: true`, so the contract cannot advertise a capability
-  the code does not have.
+- The camera opens only when the user has enabled camera monitoring **and** a
+  session is actively running. Pausing, ending, quitting, or turning the setting
+  off stops the tracks and releases the device.
+- Camera permission is **denied at the Electron session level** unless that
+  setting is on, so a compromised renderer calling `getUserMedia` is refused by
+  the main process rather than by renderer code.
+- Everything image-shaped stays inside the renderer. The IPC contract that
+  carries camera output has exactly four numeric fields — a blink delta, valid
+  observation milliseconds, elapsed milliseconds, and a state enum. It has no
+  field capable of holding an image, a landmark array, or a per-sample value,
+  and the payload is schema-validated on arrival.
+- The model runs entirely on this device from bundled files. Nothing is uploaded,
+  and no model is downloaded at run time.
 
-When camera features are eventually built, these rules are binding
+**Persisted from camera monitoring:** a per-session blink total and a per-session
+count of seconds during which the detector had a **usable eye signal**. That is
+all.
+
+Note the precision: this is not "seconds your face was visible". A face can be
+in frame while the reading is rejected — the two eye scores disagreeing, or the
+signal not steady enough — and those seconds are not counted. The stored number
+is time the detector could actually use, which is always less than or equal to
+time a face was present.
+
+**Never persisted and never sent anywhere:** frames, face crops, landmark
+arrays, blendshape vectors, per-sample openness values, or anything from which
+facial geometry could be reconstructed.
+
+The binding rules for this and any future camera work
 ([`src/infrastructure/camera/README.md`](../src/infrastructure/camera/README.md)):
 
 1. **Separate opt-in.** Enabling monitoring must never imply enabling the camera.

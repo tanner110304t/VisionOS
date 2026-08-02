@@ -92,7 +92,7 @@ describe('refusing unreadable data', () => {
     await writeFile(
       join(directory, 'state.json'),
       JSON.stringify({
-        schemaVersion: 2,
+        schemaVersion: CURRENT_SCHEMA_VERSION,
         settings: {},
         sessions: [],
         interventions: [],

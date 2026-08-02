@@ -9,6 +9,8 @@ function describeResponse(intervention: Intervention): string {
       return 'done';
     case 'dismissed':
       return 'dismissed';
+    case 'snoozed':
+      return 'snoozed';
     case 'expired':
       return 'no answer';
     case 'pending':

@@ -7,9 +7,14 @@ import type {
   ViewingDistanceSensor,
 } from '@core/sensors';
 
+/**
+ * Blink detection is implemented as its own renderer pipeline rather than
+ * through these interfaces. These stand-ins cover the camera-derived signals
+ * that genuinely do not exist — presence, viewing distance, and head pose.
+ */
 const notImplemented: SensorStatus = {
   availability: 'not-implemented',
-  detail: 'Camera-based sensing is not available in this version.',
+  detail: 'This camera-derived signal is not implemented. Blink detection is handled separately.',
 };
 
 /**

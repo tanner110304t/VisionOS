@@ -372,6 +372,8 @@ describe('retention takes effect immediately, not at shutdown', () => {
             cameraEnabled: false,
             mode: 'activity-only',
             closureReason: null,
+            blinkCount: 0,
+            validObservationSeconds: 0,
             continuousNearWorkSeconds: 60,
             longestContinuousNearWorkSeconds: 60,
             currentIdleRunSeconds: 0,

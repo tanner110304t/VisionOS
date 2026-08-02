@@ -22,28 +22,30 @@ export const interventionCatalog: Record<InterventionType, InterventionDefinitio
   },
   'short-movement-break': {
     type: 'short-movement-break',
-    title: 'Stand up and move',
-    instruction: 'Stand, stretch, and walk a few steps before returning to the screen.',
+    title: 'Take a short break from the screen',
+    instruction: 'Stand, stretch, and look away from the screen for a couple of minutes.',
     defaultDurationSeconds: 120,
-    // Deferred: no policy can currently decide when this is the right
-    // suggestion, so claiming it is implemented would overstate the product.
-    implemented: false,
+    implemented: true,
   },
   'voluntary-blink-reset': {
     type: 'voluntary-blink-reset',
     title: 'Blink deliberately a few times',
     instruction: 'Close your eyes gently and blink a few full, unhurried blinks.',
     defaultDurationSeconds: 15,
-    // Deferred: triggering this meaningfully needs blink sensing, which does not exist.
-    implemented: false,
+    // Now deliverable: blink activity is observed locally by the camera
+    // pipeline, so a rule can decide when this is the right suggestion.
+    implemented: true,
   },
   'viewing-distance-correction': {
     type: 'viewing-distance-correction',
-    title: 'Check your distance from the screen',
-    instruction: 'Sit back so the screen is roughly an arm’s length away.',
+    title: 'Check how your screen is set up',
+    // Educational only. The application does not measure physical distance and
+    // must not imply that it has.
+    instruction:
+      'If you can, sit back so the screen is roughly an arm’s length away, with the top of ' +
+      'it near eye level. Nothing here measures your actual distance.',
     defaultDurationSeconds: 30,
-    // Deferred: needs a ViewingDistanceSensor.
-    implemented: false,
+    implemented: true,
   },
   'posture-reset': {
     type: 'posture-reset',

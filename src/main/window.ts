@@ -1,4 +1,5 @@
 import { BrowserWindow } from 'electron';
+import { rendererPreferences } from './windowPreferences';
 import type { Logger } from '@infrastructure/logging/logger';
 
 export interface MainWindowOptions {
@@ -31,20 +32,13 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
     minHeight: 620,
     show: false,
     backgroundColor: '#0f1720',
-    title: 'Vision Workload',
+    title: 'Visual Recovery',
     ...(options.iconPath === null ? {} : { icon: options.iconPath }),
+    // Every flag, and the reasoning behind it, lives in `windowPreferences.ts`
+    // so it can be reviewed and asserted in one place.
     webPreferences: {
       preload: options.preloadPath,
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-      experimentalFeatures: false,
-      // No <webview> is used anywhere; leaving it enabled would be an
-      // unnecessary way to load foreign content.
-      webviewTag: false,
-      spellcheck: false,
+      ...rendererPreferences,
     },
   });
 
@@ -56,8 +50,7 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
   // navigate elsewhere is a bug or an attack, so it is blocked and logged.
   const allowedOrigin = options.rendererUrl === null ? null : new URL(options.rendererUrl).origin;
   window.webContents.on('will-navigate', (event, url) => {
-    const isAllowed =
-      (allowedOrigin !== null && url.startsWith(allowedOrigin)) || url.startsWith('file://');
+    const isAllowed = allowedOrigin !== null && url.startsWith(allowedOrigin);
     if (!isAllowed) {
       event.preventDefault();
       options.logger.warn('Blocked an attempt to navigate away from the application UI');

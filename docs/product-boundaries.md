@@ -5,7 +5,7 @@ clinical capability it does not have. This document draws the line.
 
 ## The boundary statement
 
-> Vision Workload is a general wellness tool. It is not a medical device. It does
+> Visual Recovery is a general wellness tool. It is not a medical device. It does
 > not diagnose, screen for, monitor, or treat any condition. It does not measure
 > eye health, does not detect damage, and does not prevent or predict vision loss.
 > It is not a substitute for an eye examination.
@@ -16,16 +16,25 @@ This appears in onboarding, in Settings, and in the README. It is not fine print
 
 Directly observed, factual:
 
-| Measured                   | How                                                        |
-| -------------------------- | ---------------------------------------------------------- |
-| Time since last user input | `powerMonitor.getSystemIdleTime()` — an integer of seconds |
-| Session start and end      | The user pressed Start / End                               |
-| Active vs. idle seconds    | Accumulated per tick against the idle threshold            |
-| Break count                | Idle stretches at or beyond the break threshold            |
-| Suggestions and responses  | What was shown, when, and what the user answered           |
-| Self-reported symptoms     | The 0–10 values the user chose                             |
+| Measured                   | How                                                                                                  |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Time since last user input | `powerMonitor.getSystemIdleTime()` — an integer of seconds                                           |
+| Session start and end      | The user pressed Start / End                                                                         |
+| Active vs. idle seconds    | Accumulated per tick against the idle threshold                                                      |
+| Break count                | Idle stretches at or beyond the break threshold                                                      |
+| Suggestions and responses  | What was shown, when, and what the user answered                                                     |
+| Self-reported symptoms     | The 0–10 values the user chose                                                                       |
+| Blink events               | Completed eye closures seen by the local landmark model, when the camera is on and a face is visible |
+| Valid observation time     | Seconds during which the detector had a usable eye signal — always ≤ time a face was in frame        |
 
 That is the complete list.
+
+**What a blink count is and is not.** It is a count of eye closures the model
+observed, under whatever lighting and camera angle happened to exist. It is not
+a measure of tear film, dryness, blink completeness, or eye health, and its
+accuracy varies with conditions. The rate is withheld entirely until enough
+valid observation exists, and time without a clear view is excluded rather than
+counted as not blinking.
 
 ## What the application infers
 
@@ -52,7 +61,6 @@ Stated plainly in the UI as **Not available**, with the reason:
 
 | Cannot measure                 | Why                                               |
 | ------------------------------ | ------------------------------------------------- |
-| Blink rate or eye openness     | Needs camera sensing, which is not implemented    |
 | Whether the user is present    | Needs a presence sensor                           |
 | Viewing distance               | Needs a distance sensor                           |
 | Head position or posture       | Needs head-pose sensing                           |
@@ -75,6 +83,23 @@ A single "Visual Load Score" would:
 The three categories are therefore modelled and displayed separately, and the
 codebase has no function that combines them. Adding one would be a product
 decision requiring the boundary in this document to change first.
+
+## The product name is a working title
+
+The repository is called **VisionOS**; the application calls itself **Vision
+Workload**. Neither is settled, and this branch deliberately does not unify
+them — renaming is a product decision, not a refactor to slip into a feature
+branch.
+
+One constraint applies regardless: **Apple ships an operating system called
+`visionOS`.** Nothing in this product may imply association with, compatibility
+with, or endorsement by Apple, and no marketing should be built on the name
+before trademark clearance. Treat both names as placeholders.
+
+The defensible one-line description, until a name is chosen:
+
+> A privacy-first visual wellness companion that helps people build more
+> comfortable screen habits through local observation and timely breaks.
 
 ## Permitted language
 

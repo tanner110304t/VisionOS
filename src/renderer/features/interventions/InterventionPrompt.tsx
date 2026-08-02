@@ -70,6 +70,21 @@ export function InterventionPrompt({
           onClick={() => {
             void actions.respondToIntervention({
               interventionId: intervention.id,
+              response: 'snoozed',
+              postInterventionRating: rating,
+            });
+          }}
+        >
+          Remind me later
+        </button>
+        <button
+          type="button"
+          className="button"
+          disabled={pending}
+          aria-busy={pending}
+          onClick={() => {
+            void actions.respondToIntervention({
+              interventionId: intervention.id,
               response: 'dismissed',
               postInterventionRating: rating,
             });

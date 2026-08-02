@@ -26,6 +26,10 @@ export function makeSettings(overrides: Partial<UserSettings> = {}): UserSetting
     dataRetentionPreference: 'keep-until-deleted',
     onboardingCompletedAt: '2026-01-01T09:00:00.000Z',
     closeToTrayNoticeShown: true,
+    quietHoursEnabled: false,
+    quietHoursStartMinute: 21 * 60,
+    quietHoursEndMinute: 8 * 60,
+    maximumInterventionsPerHour: 2,
     ...overrides,
   };
 }
@@ -47,6 +51,18 @@ export function makeSnapshot(overrides: Partial<AppSnapshot> = {}): AppSnapshot 
     isDevelopment: false,
     mockSensorsEnabled: false,
     cameraFeaturesAvailable: false,
+    cameraState: 'disabled',
+    captureAllowedByLifecycle: true,
+    blinkMetrics: {
+      sessionBlinkCount: 0,
+      blinksPerMinute: null,
+      rateUnavailableReason: 'no-signal',
+      validObservationSeconds: 0,
+      secondsSinceLastBlink: null,
+      windowSeconds: 60,
+      stale: true,
+      noBlinksDespiteSignal: false,
+    },
     thresholds: {
       nearWorkModerateAfterSeconds: 1200,
       nearWorkElevatedAfterSeconds: 2400,
@@ -82,6 +98,8 @@ export interface FakeApi extends VisionWorkloadApi {
   setDeleteResult(result: IpcResult<AppSnapshot>): void;
   /** Replaces what the next `updateSettings` resolves with. */
   setUpdateSettingsResult(result: IpcResult<AppSnapshot>): void;
+  /** Replaces what the next `sendTestNotification` resolves with. */
+  setTestNotificationResult(result: IpcResult<AppSnapshot>): void;
   /**
    * Holds every mutating call open until the returned function is invoked, so a
    * test can inspect the pending state deterministically rather than by timing.
@@ -95,6 +113,7 @@ export function createFakeApi(initial: AppSnapshot): FakeApi {
   let current = initial;
   let deleteResult: IpcResult<AppSnapshot> = { ok: true, value: makeSnapshot() };
   let updateResult: IpcResult<AppSnapshot> | null = null;
+  let testNotificationResult: IpcResult<AppSnapshot> | null = null;
   let gate: Promise<void> | null = null;
   let releaseGate: (() => void) | null = null;
 
@@ -122,6 +141,9 @@ export function createFakeApi(initial: AppSnapshot): FakeApi {
     },
     setUpdateSettingsResult(result) {
       updateResult = result;
+    },
+    setTestNotificationResult(result) {
+      testNotificationResult = result;
     },
     holdMutations() {
       gate = new Promise<void>((resolve) => {
@@ -171,5 +193,15 @@ export function createFakeApi(initial: AppSnapshot): FakeApi {
       return () => snapshotListeners.delete(listener);
     },
     onNavigateRequested: (_listener: (target: NavigationTarget) => void) => () => undefined,
+    onInterventionFocusRequested: (_listener: (interventionId: string) => void) => () => undefined,
+
+    reportBlinkObservation: () => record('reportBlinkObservation', unchanged()),
+    reportCameraState: () => record('reportCameraState', unchanged()),
+    requestRescue: () => record('requestRescue', unchanged()),
+    sendTestNotification: async () => {
+      calls.push('sendTestNotification');
+      await awaitGate();
+      return testNotificationResult ?? unchanged();
+    },
   };
 }

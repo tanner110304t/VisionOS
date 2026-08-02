@@ -18,6 +18,12 @@
     "src/shared/**/*.ts",
     "src/core/interventions/catalog.ts",
     "src/core/privacy/dataInventory.ts",
+    "src/core/vision/blinkDetector.ts",
+    "src/core/vision/blinkClassification.ts",
+    "src/core/vision/calibrationState.ts",
+    "src/core/vision/signalQuality.ts",
+    "src/core/vision/eyeOpennessBaseline.ts",
+    "src/core/vision/eyeSignalProcessor.ts",
     "tests/renderer/**/*.ts",
     "tests/renderer/**/*.tsx"
   ]

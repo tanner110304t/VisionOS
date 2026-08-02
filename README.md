@@ -1,4 +1,4 @@
-# Vision Workload
+# Visual Recovery
 
 A local-first desktop application that helps people who spend long stretches at a
 screen notice uninterrupted near-work and take short, ordinary breaks.
@@ -32,10 +32,17 @@ is deliberately not the finished product.
 - Onboarding that states the product boundary before anything is observed.
 - A tray menu showing current status, with Quit that genuinely stops monitoring.
 
+- **Optional local blink monitoring.** With your explicit opt-in, the webcam is
+  used on this device to count blinks and report a confidence-aware rate. Frames
+  and face landmarks never leave the renderer and are never written anywhere.
+- Native desktop notifications that arrive while the window is hidden, with
+  click-to-open, and an outcome recorded per suggestion.
+
 **What is deliberately absent**
 
-- Any computer vision. No camera is opened and no camera code exists.
-- Blink Load and Ergonomic Load, which report `unavailable` and explain why.
+- Ergonomic Load, which reports `unavailable` and explains why.
+- Any measurement of physical viewing distance, gaze, pupils, or eye health.
+- Incomplete-blink classification, which ordinary webcams cannot support reliably.
 - Packaging into an installer (see [Building](#build)).
 - End-to-end tests (approach documented in [CONTRIBUTING.md](CONTRIBUTING.md)).
 
@@ -76,7 +83,12 @@ added — or removed — without touching the domain, IPC, or UI. Full detail in
 git clone <repository-url>
 cd vision-workload-desktop
 npm install
+npm run setup:vision   # copies the MediaPipe runtime, downloads the 3.6 MB model
 ```
+
+`npm run setup:vision` is required for blink monitoring. Without it the
+application still runs — it reports that the detection files are missing and
+works as a time-based break reminder.
 
 `npm install` downloads the Electron binary (~100 MB) on first run.
 
@@ -123,7 +135,7 @@ VW_MOCK_SENSORS=1 npm run dev                  # simulated Ergonomic Load, clear
 ## Test commands
 
 ```bash
-npm test              # 202 tests across 15 files
+npm test              # 305 tests across 21 files
 npm run test:watch
 ```
 
@@ -182,7 +194,7 @@ signing identities that do not exist for this project. See
 │   │   ├── sensors/          Sensor interfaces and explicit stand-ins
 │   │   └── privacy/          Data inventory and retention rules
 │   ├── infrastructure/       Adapters to the outside world
-│   │   ├── activity/         OS idle-time monitor (the only real sensor)
+│   │   ├── activity/         OS idle-time monitor (always on)
 │   │   ├── camera/           Reserved. README only — no implementation
 │   │   ├── persistence/      JSON repository + in-memory repository
 │   │   ├── platform/         Notifications, display info
@@ -197,11 +209,15 @@ signing identities that do not exist for this project. See
 1. **Local-first.** Everything stays on this computer. There is no account, no
    server, no analytics, and no network call of any kind.
 2. **Nothing runs until you start it.** No session begins on launch.
-3. **Minimal input.** While a session runs, the app reads exactly one thing from
-   the system: seconds since your last keyboard or mouse input. It never reads
-   keystrokes, window titles, URLs, file names, or screen contents.
-4. **The camera is optional and absent.** No camera is opened in this version.
-   Permission requests are denied at the Electron session level.
+3. **Minimal input.** With blink monitoring off, the app reads exactly one thing
+   from the system while a session runs: seconds since your last keyboard or
+   mouse input. With blink monitoring on, it additionally examines camera frames
+   on this device, discarding each one. It never reads keystrokes, window
+   titles, URLs, file names, or screen contents.
+4. **The camera is optional and off by default.** It is opened only when you have
+   turned blink monitoring on _and_ a session is running. Frames are examined on
+   this device and discarded — never written, never sent. Permission is refused
+   at the Electron session level whenever that setting is off.
 5. **You can delete everything.** Settings has a control that removes all local
    data. Retention genuinely governs the file: under `session-only` no session,
    suggestion, or check-in record is written to disk (your app settings still

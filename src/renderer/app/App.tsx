@@ -5,6 +5,7 @@ import { OnboardingScreen } from '@renderer/features/onboarding/OnboardingScreen
 import { StorageRecoveryScreen } from '@renderer/features/recovery/StorageRecoveryScreen';
 import { SettingsScreen } from '@renderer/features/settings/SettingsScreen';
 import { useAppContext } from '@renderer/hooks/useAppContext';
+import { useBlinkPipeline } from '@renderer/hooks/useBlinkPipeline';
 
 const NAV_ITEMS: { route: Route; label: string }[] = [
   { route: 'dashboard', label: 'Dashboard' },
@@ -14,6 +15,10 @@ const NAV_ITEMS: { route: Route; label: string }[] = [
 
 export function App(): React.JSX.Element {
   const { status, snapshot, route, actionError, navigate, clearError } = useAppContext();
+
+  // Owns the camera for exactly as long as a session is active and the user has
+  // opted in. Declared before any early return so the hook order is stable.
+  const diagnostics = useBlinkPipeline(snapshot);
 
   if (status === 'unavailable') {
     return (
@@ -61,7 +66,7 @@ export function App(): React.JSX.Element {
 
       <header className="app-header">
         <div className="app-brand">
-          <strong>Vision Workload</strong>
+          <strong>Visual Recovery</strong>
           <span className="panel-note">wellness tool · not a medical device</span>
         </div>
         <nav className="app-nav">
@@ -103,7 +108,7 @@ export function App(): React.JSX.Element {
           </div>
         )}
 
-        {route === 'dashboard' ? <DashboardScreen /> : null}
+        {route === 'dashboard' ? <DashboardScreen diagnostics={diagnostics} /> : null}
         {route === 'check-in' ? <CheckInScreen /> : null}
         {route === 'settings' ? <SettingsScreen /> : null}
       </main>

@@ -64,7 +64,7 @@ export function createTrayController(options: TrayOptions): TrayController | nul
     const hasSession = isActive || isPaused;
 
     const menu = Menu.buildFromTemplate([
-      { label: `Vision Workload — ${status}`, enabled: false },
+      { label: `Visual Recovery — ${status}`, enabled: false },
       { type: 'separator' },
       { label: 'Open application', click: options.callbacks.onOpen },
       { type: 'separator' },
@@ -82,7 +82,7 @@ export function createTrayController(options: TrayOptions): TrayController | nul
       { label: 'Quit', click: options.callbacks.onQuit },
     ]);
 
-    tray.setToolTip(`Vision Workload — ${status}`);
+    tray.setToolTip(`Visual Recovery — ${status}`);
     tray.setContextMenu(menu);
   };
 

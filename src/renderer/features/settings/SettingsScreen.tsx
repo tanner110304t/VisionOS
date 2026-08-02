@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import type { InterventionMode } from '@shared/types/domain';
-import { collectedData, neverCollectedData } from '@core/privacy/dataInventory';
+import {
+  collectedData,
+  neverStoredData,
+  processedButNotStoredData,
+} from '@core/privacy/dataInventory';
 import { Panel } from '@renderer/components/Panel';
 import { ToggleRow } from '@renderer/components/ToggleRow';
 import { useAppContext } from '@renderer/hooks/useAppContext';
@@ -13,6 +17,14 @@ export function SettingsScreen(): React.JSX.Element {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null);
+
+  // A successful call means the notification was handed to the operating
+  // system, not that the user saw it — so the confirmation says exactly that.
+  const sendTest = async (): Promise<void> => {
+    const outcome = await actions.sendTestNotification();
+    setTestResult(outcome.ok ? { ok: true } : { ok: false, error: outcome.error });
+  };
 
   // The confirmation stays open until deletion is confirmed to have succeeded.
   // Closing it on failure would imply data was removed when it was not.
@@ -44,13 +56,18 @@ export function SettingsScreen(): React.JSX.Element {
           }}
         />
         <ToggleRow
-          title="Camera features"
-          description="Coming later. No camera code exists in this version, so this cannot be turned on."
-          checked={false}
-          disabled
-          onChange={() => {
-            // Intentionally inert: the setting is disabled and the main process
-            // rejects any attempt to enable it.
+          title="Blink monitoring (camera)"
+          description={
+            snapshot.cameraFeaturesAvailable
+              ? 'Optional. Uses your webcam on this computer while a session is running, to ' +
+                'count blinks. Video and face measurements are never saved or sent anywhere.'
+              : 'The blink-detection files are not installed. Run “npm run setup:vision” to ' +
+                'add them; break reminders work without it.'
+          }
+          checked={settings.cameraFeaturesEnabled}
+          disabled={pending || !snapshot.cameraFeaturesAvailable}
+          onChange={(checked) => {
+            void actions.updateSettings({ cameraFeaturesEnabled: checked });
           }}
         />
         <ToggleRow
@@ -71,8 +88,33 @@ export function SettingsScreen(): React.JSX.Element {
             void actions.updateSettings({ notificationsEnabled: checked });
           }}
         />
+        <div className="button-row">
+          <button
+            type="button"
+            className="button"
+            disabled={pending}
+            aria-busy={pending}
+            onClick={() => {
+              void sendTest();
+            }}
+          >
+            Send a test notification
+          </button>
+        </div>
+        {testResult === null ? null : (
+          <p
+            className={testResult.ok ? 'panel-note' : 'notice notice--error'}
+            role={testResult.ok ? undefined : 'alert'}
+          >
+            {testResult.ok
+              ? 'Sent. If nothing appeared, check notification permissions for this app in ' +
+                'your operating-system settings.'
+              : testResult.error}
+          </p>
+        )}
+
         <p className="panel-note">
-          Closing this window hides Vision Workload to the system tray; it keeps running and a
+          Closing this window hides Visual Recovery to the system tray; it keeps running and a
           session in progress continues. Pause or End stops the observation. Quit, from the tray
           menu, exits the application.
         </p>
@@ -184,9 +226,20 @@ export function SettingsScreen(): React.JSX.Element {
           ))}
         </ul>
 
+        <h3 style={{ marginTop: '1rem' }}>What is looked at but never kept</h3>
+        <ul className="record-list">
+          {processedButNotStoredData.map((item) => (
+            <li key={item.label}>
+              <span>
+                <strong>{item.label}</strong> — {item.detail}
+              </span>
+            </li>
+          ))}
+        </ul>
+
         <h3 style={{ marginTop: '1rem' }}>What is never stored</h3>
         <ul className="record-list">
-          {neverCollectedData.map((item) => (
+          {neverStoredData.map((item) => (
             <li key={item.label}>
               <span>
                 <strong>{item.label}</strong> — {item.detail}
@@ -254,14 +307,21 @@ export function SettingsScreen(): React.JSX.Element {
           <dd>{snapshot.appVersion}</dd>
           <dt>Platform</dt>
           <dd>{snapshot.platform}</dd>
-          <dt>Camera features</dt>
-          <dd>Not available in this version</dd>
+          <dt>Blink monitoring</dt>
+          <dd>
+            {snapshot.cameraFeaturesAvailable
+              ? settings.cameraFeaturesEnabled
+                ? 'On — camera used locally during sessions'
+                : 'Available, currently off'
+              : 'Detection files not installed'}
+          </dd>
           <dt>Mode</dt>
           <dd>{snapshot.isDevelopment ? 'Development' : 'Production'}</dd>
         </dl>
         <p className="panel-note" style={{ marginTop: '0.75rem' }}>
-          Vision Workload is a general wellness tool. It is not a medical device, does not diagnose
-          or treat any condition, and is not a substitute for an eye examination.
+          Visual Recovery is a general wellness tool and does not diagnose or treat eye conditions.
+          Persistent, sudden, one-sided, or severe symptoms should be evaluated by an eye-care
+          professional.
         </p>
       </Panel>
     </div>

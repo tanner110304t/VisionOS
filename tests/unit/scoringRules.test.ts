@@ -82,7 +82,12 @@ describe('blink and ergonomic load without sensors', () => {
     });
     expect(loads.blink.state).toBe('unavailable');
     expect(loads.blink.isSimulated).toBe(false);
-    expect(loads.blink.explanation).toContain('camera');
+    // The reason changed with blink monitoring: it is no longer "there is no
+    // camera" but "there is no tested rule for turning blinks into a load
+    // level". Asserting the honest reason keeps the copy from drifting back to
+    // a claim that is no longer true.
+    expect(loads.blink.explanation).toMatch(/not summarised into a load level/i);
+    expect(loads.blink.explanation).not.toMatch(/not available in this version/i);
   });
 
   it('reports ergonomic load as unavailable unless mock sensors are enabled', () => {
