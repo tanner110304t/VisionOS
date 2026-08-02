@@ -5,7 +5,9 @@ import type {
   v2DocumentSchema,
 } from '@shared/validation/persistence.schemas';
 import type {
+  checkInKindSchema,
   dataRetentionSchema,
+  screenExposureBandSchema,
   persistedSessionSchema,
   sessionClosureReasonSchema,
   interventionModeSchema,
@@ -47,9 +49,11 @@ export type InterventionMode = z.infer<typeof interventionModeSchema>;
 export type InterventionIntensity = z.infer<typeof interventionIntensitySchema>;
 export type WorkingDistance = z.infer<typeof workingDistanceSchema>;
 export type DataRetentionPreference = z.infer<typeof dataRetentionSchema>;
+export type ScreenExposureBand = z.infer<typeof screenExposureBandSchema>;
 export type UserSettings = z.infer<typeof userSettingsSchema>;
 export type UserSettingsUpdate = z.infer<typeof userSettingsUpdateSchema>;
 
+export type CheckInKind = z.infer<typeof checkInKindSchema>;
 export type SymptomCheckInInput = z.infer<typeof symptomCheckInInputSchema>;
 export type SymptomCheckIn = z.infer<typeof symptomCheckInSchema>;
 

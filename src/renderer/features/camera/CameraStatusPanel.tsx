@@ -1,5 +1,6 @@
 import type { AppSnapshot, CameraState } from '@shared/contracts/ipc';
-import { Panel } from '@renderer/components/Panel';
+import { Card } from '@renderer/components/Card';
+import { StatusChip } from '@renderer/components/StatusChip';
 import { useAppContext } from '@renderer/hooks/useAppContext';
 
 interface CameraPresentation {
@@ -113,6 +114,24 @@ export function describeCameraState(state: CameraState): CameraPresentation {
 }
 
 /**
+ * Maps the camera's three presentation tones onto the chip vocabulary.
+ *
+ * 'warning' becomes 'moderate' rather than anything red: a camera that cannot
+ * see a face is a condition to explain, not an alarm, and the product does not
+ * use alarm colouring for its own limitations.
+ */
+function chipToneFor(tone: CameraPresentation['tone']): 'low' | 'moderate' | 'unavailable' {
+  switch (tone) {
+    case 'active':
+      return 'low';
+    case 'warning':
+      return 'moderate';
+    case 'neutral':
+      return 'unavailable';
+  }
+}
+
+/**
  * Blink figures, and an honest account of whether they mean anything right now.
  * A number is never shown without the state that produced it.
  */
@@ -123,18 +142,18 @@ export function CameraStatusPanel({ snapshot }: { snapshot: AppSnapshot }): Reac
   const cameraOn = snapshot.settings.cameraFeaturesEnabled;
 
   return (
-    <Panel
+    <Card
       title="Blink monitoring"
       action={
-        <span className={`pill pill--${camera.tone === 'active' ? 'low' : 'unavailable'}`}>
-          {camera.symbol} {camera.label}
-        </span>
+        <StatusChip tone={chipToneFor(camera.tone)} live={camera.tone === 'active'}>
+          {camera.label}
+        </StatusChip>
       }
     >
-      <p className="panel-note">{camera.detail}</p>
+      <p className="card__note">{camera.detail}</p>
 
       {!snapshot.cameraFeaturesAvailable ? (
-        <p className="notice notice--info">
+        <p className="notice">
           Blink detection files are not installed, so Visual Recovery is running as a time-based
           break reminder. Everything else works as normal.
         </p>
@@ -142,7 +161,7 @@ export function CameraStatusPanel({ snapshot }: { snapshot: AppSnapshot }): Reac
 
       {/*
         Said plainly rather than left to be inferred from a count that is not
-        moving. Every other failure here reports itself in the status pill; this
+        moving. Every other failure here reports itself in the status chip; this
         one shows "face detected" and a steady zero, which reads as a working
         detector until you have watched it for a minute.
       */}
@@ -155,7 +174,7 @@ export function CameraStatusPanel({ snapshot }: { snapshot: AppSnapshot }): Reac
         </p>
       ) : null}
 
-      <dl className="definition-list" style={{ marginTop: '0.75rem' }}>
+      <dl className="definition-list" style={{ marginTop: 'var(--space-3)' }}>
         <dt>Blinks this session</dt>
         <dd>{metrics.sessionBlinkCount}</dd>
 
@@ -173,13 +192,13 @@ export function CameraStatusPanel({ snapshot }: { snapshot: AppSnapshot }): Reac
         <dd>{formatObservation(metrics.validObservationSeconds)}</dd>
       </dl>
 
-      <p className="panel-note" style={{ marginTop: '0.75rem' }}>
+      <p className="card__note" style={{ marginTop: 'var(--space-3)' }}>
         The rate is measured over the last {metrics.windowSeconds} seconds, counting only the time
         the detector had a usable eye signal. Time when it could not read your eyes — you were away,
         or the view was unclear — is left out rather than counted as not blinking.
       </p>
 
-      <div className="button-row" style={{ marginTop: '0.75rem' }}>
+      <div className="button-row" style={{ marginTop: 'var(--space-3)' }}>
         <button
           type="button"
           className="button"
@@ -191,7 +210,7 @@ export function CameraStatusPanel({ snapshot }: { snapshot: AppSnapshot }): Reac
           {cameraOn ? 'Turn camera monitoring off' : 'Turn camera monitoring on'}
         </button>
       </div>
-    </Panel>
+    </Card>
   );
 }
 

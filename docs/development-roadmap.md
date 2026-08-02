@@ -1,5 +1,9 @@
 # Development roadmap
 
+This is the engineering phase plan. For what was consciously deferred in the
+UI-overhaul and pilot cycle — ranked by business value, with the evidence each
+item waits on — see [deferred-roadmap.md](deferred-roadmap.md).
+
 Seven phases. Each one has an exit condition, because the temptation in this
 product space is to add sensing before the plumbing is trustworthy.
 
@@ -183,9 +187,10 @@ Needed before any real release, slotted alongside the phases above:
   macOS, auto-update. Deferred in Phase 1 because it needs signing identities.
 - **End-to-end tests** — Playwright's `_electron` runner driving launch,
   onboarding, the vertical slice, and quit.
-- **Accessibility** — keyboard navigation, screen-reader labels, contrast, and
-  respecting reduced-motion. A tool for visual comfort must be usable by people
-  with low vision.
+- **Accessibility** — largely delivered in the UI overhaul: token-driven focus
+  rings, reduced-motion support, colour-independent status, and a documented
+  contrast scale. See [design-system.md](design-system.md). What remains is a
+  screen-reader pass with a real user.
 - **Localisation** — all user-facing strings are currently inline English.
 
 ## Explicitly out of scope, permanently

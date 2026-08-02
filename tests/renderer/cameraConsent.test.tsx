@@ -64,7 +64,7 @@ describe('no camera is requested before explicit opt-in', () => {
       ),
     );
 
-    await screen.findByRole('button', { name: /start session/i });
+    await screen.findByRole('button', { name: /start a session/i });
     await waitFor(() => {
       expect(media.calls).toBe(0);
     });
@@ -82,7 +82,7 @@ describe('no camera is requested before explicit opt-in', () => {
       ),
     );
 
-    await screen.findByRole('button', { name: /start session/i });
+    await screen.findByRole('button', { name: /start a session/i });
     await waitFor(() => {
       expect(media.calls).toBe(0);
     });
@@ -212,14 +212,14 @@ describe('detector diagnostics are development-only', () => {
   it('does not render in a production build', async () => {
     mount(createFakeApi(makeSnapshot({ isDevelopment: false })));
 
-    await screen.findByRole('button', { name: /start session/i });
+    await screen.findByRole('button', { name: /start a session/i });
     expect(screen.queryByText(/Detector diagnostics/i)).toBeNull();
   });
 
   it('renders in a development build', async () => {
     mount(createFakeApi(makeSnapshot({ isDevelopment: true })));
 
-    await screen.findByRole('button', { name: /start session/i });
+    await screen.findByRole('button', { name: /start a session/i });
     expect(screen.getByText(/Detector diagnostics/i)).not.toBeNull();
   });
 });

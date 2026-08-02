@@ -93,6 +93,20 @@ export const interventionIntensitySchema = z.enum(['minimal', 'standard', 'frequ
 export const workingDistanceSchema = z.enum(['closer', 'typical', 'farther']);
 export const dataRetentionSchema = z.enum(['session-only', 'thirty-days', 'keep-until-deleted']);
 
+/**
+ * Self-reported daily screen exposure, in bands.
+ *
+ * Context for a pilot analysis, not an input to any rule. Nothing in the
+ * product reads it to decide anything, and it is never shown back to the user
+ * as an assessment.
+ */
+export const screenExposureBandSchema = z.enum([
+  'under-4-hours',
+  'four-to-six-hours',
+  'six-to-nine-hours',
+  'over-nine-hours',
+]);
+
 export const userSettingsSchema = z.object({
   monitoringEnabled: z.boolean(),
   cameraFeaturesEnabled: z.boolean(),
@@ -132,6 +146,37 @@ export const userSettingsSchema = z.object({
    * question to have a fixed answer the user sets.
    */
   maximumInterventionsPerHour: z.number().int().min(1).max(12),
+  /* --------------------------------------------------- pilot participation */
+  /**
+   * A locally generated code identifying this installation's exported records,
+   * or null until the user first exports something.
+   *
+   * Generated on this machine from random bytes. It deliberately contains no
+   * name, address, device name, account, hardware identifier, or file path, so
+   * an exported file can be handed to someone without handing over who produced
+   * it. It exists so that two exports from the same installation can be
+   * recognised as the same participant — which is the whole of what a pilot
+   * needs and the whole of what this is for.
+   */
+  pilotParticipantCode: z.string().min(1).nullable(),
+  /**
+   * Roughly how long the user spends on screens on a normal day.
+   *
+   * A band rather than a number because nobody knows their own screen time to
+   * the hour, and asking for one would produce a precise-looking value that is
+   * a guess. Optional; null means not answered, which is different from a low
+   * answer and is never treated as one.
+   */
+  dailyScreenExposureBand: screenExposureBandSchema.nullable(),
+  /**
+   * Whether to ask how a completed recovery went.
+   *
+   * On by default and switchable off, because the question is the only route
+   * this product has to knowing whether it helps anyone — and also an
+   * interruption at the end of an interruption, which is a reasonable thing to
+   * refuse.
+   */
+  outcomePromptsEnabled: z.boolean(),
 });
 
 /**
@@ -147,12 +192,32 @@ export const userSettingsSchema = z.object({
  * permission, and the main process only allows the request while this is true.
  */
 export const userSettingsUpdateSchema = userSettingsSchema
-  .omit({ onboardingCompletedAt: true, closeToTrayNoticeShown: true })
+  .omit({
+    onboardingCompletedAt: true,
+    closeToTrayNoticeShown: true,
+    // Generated in the main process from random bytes. A renderer that could
+    // set it could also set it to something identifying, or to a value shared
+    // with another installation, which would quietly destroy the only property
+    // the code has.
+    pilotParticipantCode: true,
+  })
   .partial();
 
 /* ------------------------------------------------------------- symptom data */
 
 const symptomScaleSchema = z.number().int().min(0).max(10);
+
+/**
+ * Why a check-in was recorded. The same five questions serve all three, so
+ * there is one record type rather than three parallel ones — but a pilot
+ * analysis has to be able to tell a starting point from a daily reading, and a
+ * daily reading from something the user typed because they felt bad at 3pm.
+ *
+ * `baseline`    — the first one, recorded during setup.
+ * `end-of-day`  — the optional daily wrap-up.
+ * `ad-hoc`      — the user opened the screen and filled it in.
+ */
+export const checkInKindSchema = z.enum(['baseline', 'end-of-day', 'ad-hoc']);
 
 export const symptomCheckInInputSchema = z.object({
   overallDiscomfort: symptomScaleSchema,
@@ -161,12 +226,15 @@ export const symptomCheckInInputSchema = z.object({
   focusingDifficulty: symptomScaleSchema,
   headache: symptomScaleSchema,
   optionalNotes: z.string().max(500).nullable(),
+  /** Absent means `ad-hoc`, which is what every check-in before this was. */
+  kind: checkInKindSchema.optional(),
 });
 
-export const symptomCheckInSchema = symptomCheckInInputSchema.extend({
+export const symptomCheckInSchema = symptomCheckInInputSchema.omit({ kind: true }).extend({
   id: z.string().min(1),
   recordedAt: isoTimestampSchema,
   sessionId: z.string().min(1).nullable(),
+  kind: checkInKindSchema,
 });
 
 /* ------------------------------------------------------------ load statuses */

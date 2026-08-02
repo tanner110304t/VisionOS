@@ -25,6 +25,14 @@ export const defaultUserSettings: UserSettings = {
   // running, and the ceiling matters far more than the floor: an assistant that
   // is ignored delivers nothing however good its timing is.
   maximumInterventionsPerHour: 2,
+  // Minted on the first export, not at install. An installation that never
+  // exports anything never acquires an identifier of any kind.
+  pilotParticipantCode: null,
+  // Never asked, rather than assumed. Null is not a low answer.
+  dailyScreenExposureBand: null,
+  // On, because a completed recovery nobody rated tells this product nothing
+  // about whether it helped. One toggle in Settings turns it off.
+  outcomePromptsEnabled: true,
 };
 
 /** Multiplies the intervention cooldown so intensity is a real, inspectable rule. */

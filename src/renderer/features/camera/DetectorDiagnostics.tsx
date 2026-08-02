@@ -1,6 +1,6 @@
 import { MINIMUM_CLASSIFIED_BLINKS_FOR_SHARE } from '@core/vision/blinkClassification';
 import type { PipelineDiagnostics } from '@renderer/features/camera/blinkPipeline';
-import { Panel } from '@renderer/components/Panel';
+import { Card } from '@renderer/components/Card';
 
 /**
  * A development-only view of what the detector is doing right now.
@@ -34,14 +34,14 @@ export function DetectorDiagnostics({
   }
 
   return (
-    <Panel title="Detector diagnostics (development only)">
-      <p className="panel-note">
+    <Card title="Detector diagnostics (development only)">
+      <p className="card__note">
         Live detector internals, shown only in development builds. Nothing here is saved, sent to
         the main process, or included in a production build.
       </p>
 
       {diagnostics === null ? (
-        <p className="panel-note">
+        <p className="card__note">
           No samples yet. Enable blink monitoring and start a session to see readings.
         </p>
       ) : (
@@ -138,7 +138,7 @@ export function DetectorDiagnostics({
           </dd>
         </dl>
       )}
-    </Panel>
+    </Card>
   );
 }
 

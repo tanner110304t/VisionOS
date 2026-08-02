@@ -2,9 +2,10 @@ import type {
   AppSnapshot,
   IpcResult,
   NavigationTarget,
+  PilotExportOutcome,
   VisionWorkloadApi,
 } from '@shared/contracts/ipc';
-import type { UserSettings } from '@shared/types/domain';
+import type { InterventionResponseInput, UserSettings } from '@shared/types/domain';
 
 /**
  * A hand-written stand-in for the preload bridge.
@@ -30,6 +31,9 @@ export function makeSettings(overrides: Partial<UserSettings> = {}): UserSetting
     quietHoursStartMinute: 21 * 60,
     quietHoursEndMinute: 8 * 60,
     maximumInterventionsPerHour: 2,
+    pilotParticipantCode: null,
+    dailyScreenExposureBand: null,
+    outcomePromptsEnabled: true,
     ...overrides,
   };
 }
@@ -83,6 +87,35 @@ export function makeSnapshot(overrides: Partial<AppSnapshot> = {}): AppSnapshot 
     pendingIntervention: null,
     recentInterventions: [],
     recentCheckIns: [],
+    insights: {
+      windowDays: 14,
+      days: [],
+      automatic: {
+        delivered: 0,
+        completed: 0,
+        dismissed: 0,
+        helpful: 0,
+        rated: 0,
+        badlyTimed: 0,
+        timingRated: 0,
+      },
+      rescue: {
+        delivered: 0,
+        completed: 0,
+        dismissed: 0,
+        helpful: 0,
+        rated: 0,
+        badlyTimed: 0,
+        timingRated: 0,
+      },
+      helpfulRecoveryYield: null,
+      yieldUnavailableReason: 'insufficient-prompts',
+      totalWorkingMinutes: 0,
+      longestStretchMinutes: 0,
+      checkInCount: 0,
+      averageOverallDiscomfort: null,
+      hasAnyRecords: false,
+    },
     lastSessionSummary: null,
     storageError: null,
     storageWarning: null,
@@ -94,12 +127,22 @@ export function makeSnapshot(overrides: Partial<AppSnapshot> = {}): AppSnapshot 
 export interface FakeApi extends VisionWorkloadApi {
   /** Calls received, so a test can prove an action fired exactly once. */
   readonly calls: string[];
+  /**
+   * Payloads passed to `respondToIntervention`, in order.
+   *
+   * Recorded here rather than through a spy so a test can assert what was sent
+   * without detaching a method from its object, which is both a lint error and
+   * a genuinely fragile way to observe a bridge.
+   */
+  readonly respondPayloads: InterventionResponseInput[];
   /** Replaces what the next `deleteAllData` resolves with. */
   setDeleteResult(result: IpcResult<AppSnapshot>): void;
   /** Replaces what the next `updateSettings` resolves with. */
   setUpdateSettingsResult(result: IpcResult<AppSnapshot>): void;
   /** Replaces what the next `sendTestNotification` resolves with. */
   setTestNotificationResult(result: IpcResult<AppSnapshot>): void;
+  /** Replaces what the next `exportPilotData` resolves with. */
+  setExportResult(result: IpcResult<PilotExportOutcome>): void;
   /**
    * Holds every mutating call open until the returned function is invoked, so a
    * test can inspect the pending state deterministically rather than by timing.
@@ -110,10 +153,12 @@ export interface FakeApi extends VisionWorkloadApi {
 
 export function createFakeApi(initial: AppSnapshot): FakeApi {
   const calls: string[] = [];
+  const respondPayloads: InterventionResponseInput[] = [];
   let current = initial;
   let deleteResult: IpcResult<AppSnapshot> = { ok: true, value: makeSnapshot() };
   let updateResult: IpcResult<AppSnapshot> | null = null;
   let testNotificationResult: IpcResult<AppSnapshot> | null = null;
+  let exportResult: IpcResult<PilotExportOutcome> = { ok: true, value: { status: 'cancelled' } };
   let gate: Promise<void> | null = null;
   let releaseGate: (() => void) | null = null;
 
@@ -135,6 +180,7 @@ export function createFakeApi(initial: AppSnapshot): FakeApi {
 
   return {
     calls,
+    respondPayloads,
 
     setDeleteResult(result) {
       deleteResult = result;
@@ -144,6 +190,9 @@ export function createFakeApi(initial: AppSnapshot): FakeApi {
     },
     setTestNotificationResult(result) {
       testNotificationResult = result;
+    },
+    setExportResult(result) {
+      exportResult = result;
     },
     holdMutations() {
       gate = new Promise<void>((resolve) => {
@@ -178,7 +227,10 @@ export function createFakeApi(initial: AppSnapshot): FakeApi {
       return result;
     },
     submitCheckIn: () => record('submitCheckIn', unchanged()),
-    respondToIntervention: () => record('respondToIntervention', unchanged()),
+    respondToIntervention: (input) => {
+      respondPayloads.push(input);
+      return record('respondToIntervention', unchanged());
+    },
     deleteAllData: async () => {
       calls.push('deleteAllData');
       await awaitGate();
@@ -202,6 +254,11 @@ export function createFakeApi(initial: AppSnapshot): FakeApi {
       calls.push('sendTestNotification');
       await awaitGate();
       return testNotificationResult ?? unchanged();
+    },
+    exportPilotData: async () => {
+      calls.push('exportPilotData');
+      await awaitGate();
+      return exportResult;
     },
   };
 }

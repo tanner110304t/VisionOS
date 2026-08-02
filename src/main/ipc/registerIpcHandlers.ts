@@ -1,5 +1,5 @@
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
-import { IpcChannel, type AppSnapshot, type IpcResult } from '@shared/contracts/ipc';
+import { IpcChannel, type IpcResult, type PilotExportOutcome } from '@shared/contracts/ipc';
 import { err } from '@shared/types/result';
 import type { MonitoringService } from '@core/sessions/monitoringService';
 import type { Logger } from '@infrastructure/logging/logger';
@@ -9,9 +9,21 @@ export interface IpcRegistrationOptions {
   logger: Logger;
   /** Used to reject messages that did not come from our own window. */
   getMainWindow: () => BrowserWindow | null;
+  /**
+   * Writes the pilot export. Injected rather than built here so the file system
+   * and the native dialog stay out of the channel table, and so this module can
+   * be exercised without either.
+   */
+  exportPilotData: () => Promise<IpcResult<PilotExportOutcome>>;
 }
 
-type Handler = (payload: unknown) => Promise<IpcResult<AppSnapshot>>;
+/**
+ * Almost every channel resolves to a snapshot; `pilot:export` resolves to where
+ * the files went. The return type is therefore the union rather than a single
+ * shape — a handler that had to pretend an export was a snapshot would be
+ * lying about it somewhere.
+ */
+type Handler = (payload: unknown) => Promise<IpcResult<unknown>>;
 
 /**
  * Registers one handler per channel. Three rules apply to all of them:
@@ -43,6 +55,7 @@ export function registerIpcHandlers(options: IpcRegistrationOptions): () => void
     [IpcChannel.CameraStateChanged]: (payload) => service.reportCameraState(payload),
     [IpcChannel.NotificationTest]: () => service.sendTestNotification(),
     [IpcChannel.RescueRequest]: () => service.requestRescue(),
+    [IpcChannel.PilotExport]: () => options.exportPilotData(),
   };
 
   for (const [channel, handler] of Object.entries(handlers)) {

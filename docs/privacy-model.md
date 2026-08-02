@@ -20,8 +20,15 @@ Everything happens on the user's computer.
   device. Its model and runtime ship with the application and are never
   downloaded while it is running.
 
-There is no mechanism by which data could leave the machine. This is a property
-of the code, not a policy promise.
+**There is no mechanism by which data could leave the machine over a network.**
+This is a property of the code, not a policy promise: there is no HTTP client in
+the main process, and the renderer's CSP cannot reach a remote origin.
+
+There is exactly one way records can leave this computer at all, and it is not a
+network path: the user presses **Export my data** in Settings and chooses a
+folder. Nothing is written until they do, nothing is uploaded, and the
+application cannot read the result back. It is described in full under
+[Leaving the machine: the pilot export](#leaving-the-machine-the-pilot-export).
 
 ## Consent and control
 
@@ -48,13 +55,16 @@ Enumerated in code at [`src/core/privacy/dataInventory.ts`](../src/core/privacy/
 and rendered directly in Settings, so the stated promise and the implementation
 cannot drift apart.
 
-| Data                      | Detail                                                   |
-| ------------------------- | -------------------------------------------------------- |
-| Session timings           | Start/end times; seconds active, idle, and on break      |
-| Break counts              | How many idle stretches were long enough to count        |
-| Suggestions and responses | Which suggestion, when, and completed/dismissed/expired  |
-| Symptom check-ins         | The 0–10 values the user chose, plus any note they typed |
-| Settings                  | The user's own preferences                               |
+| Data                      | Detail                                                                                                                                        |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Session timings           | Start/end times; seconds active, idle, and on break                                                                                           |
+| Break counts              | How many idle stretches were long enough to count                                                                                             |
+| Suggestions and responses | Which suggestion, when, whether it was automatic or requested, and completed/dismissed/expired                                                |
+| Recovery outcomes         | If answered: whether the eyes felt better/same/worse, and whether the timing was bad. Unanswered stays unanswered — never stored as an answer |
+| Symptom check-ins         | The 0–10 values the user chose, which of the three kinds it was, plus any note they typed                                                     |
+| Blink totals              | Per session, when the camera is on: blink count and seconds of usable eye signal. Numbers only                                                |
+| Participant code          | Random, generated locally on the **first export** and not before. No name, account, device name, or hardware identifier goes into it          |
+| Settings                  | The user's own preferences, including an optional self-reported daily screen-exposure band                                                    |
 
 ## What is never collected
 
@@ -137,18 +147,51 @@ The binding rules for this and any future camera work
   another place data could accumulate outside the delete-all control. Log
   messages describe events and counts, never user content.
 
+## Leaving the machine: the pilot export
+
+The application still makes **no network requests of any kind**. The Content
+Security Policy is `default-src 'none'`, there is no analytics code, no crash
+reporter, and no server component. That promise is unconditional and unchanged.
+
+There is now exactly one way records can leave this computer, and it requires a
+person to do it deliberately:
+
+- The user presses **Export my data** in Settings, and picks a folder in a
+  native dialog. Nothing is written until they do.
+- The renderer never supplies or receives a file path. The main process owns the
+  dialog and the write, so the only location reachable is one a person selected
+  in that moment.
+- Cancelling writes nothing.
+- The files are plain CSV plus a manifest and a data dictionary, written to the
+  chosen folder. They are not uploaded, and nothing in the application can read
+  them back.
+
+**What the export deliberately leaves out**, beyond what is simply never
+collected:
+
+- The free-text note on a check-in. Only _whether_ a note exists is exported. It
+  is the one field where a name, an employer, or a medical detail could end up,
+  so it stays here.
+- Any account, user name, computer name, file path, or hardware identifier.
+- The participant code is random and generated on this machine. It links two
+  exports from the same installation to each other and to nothing else.
+
+Full column-by-column detail is in [pilot-export.md](pilot-export.md), and a
+copy of the data dictionary travels inside every export.
+
 ## Pause and deletion controls
 
-| Control                   | Effect                                                           |
-| ------------------------- | ---------------------------------------------------------------- |
-| Pause                     | Accumulation stops immediately; nothing is observed              |
-| End session               | Session closed and summarised; observation stops                 |
-| Monitoring off            | Ends any running session and blocks starting a new one           |
-| Close window              | **Hides to the tray. A running session continues.**              |
-| Quit (tray menu)          | Orderly shutdown; monitoring cannot continue                     |
-| **Delete all local data** | Removes every file, resets settings, and clears onboarding state |
-| Retention: session-only   | No session, suggestion or check-in records reach the disk        |
-| Retention: 30 days        | Records older than 30 days are removed from disk                 |
+| Control                   | Effect                                                                                                                                             |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pause                     | Accumulation stops immediately; nothing is observed                                                                                                |
+| End session               | Session closed and summarised; observation stops                                                                                                   |
+| Monitoring off            | Ends any running session and blocks starting a new one                                                                                             |
+| Close window              | **Hides to the tray. A running session continues.**                                                                                                |
+| Quit (tray menu)          | Orderly shutdown; monitoring cannot continue                                                                                                       |
+| **Delete all local data** | Removes every file, resets settings, clears onboarding state, discards the participant code, and forgets the in-memory state that steered delivery |
+| Export my data            | Writes a copy to a folder the user picks. **Never required before deleting**                                                                       |
+| Retention: session-only   | No session, suggestion or check-in records reach the disk                                                                                          |
+| Retention: 30 days        | Records older than 30 days are removed from disk                                                                                                   |
 
 **Closing the window is not quitting.** It hides the application to the system
 tray so a session is not ended by accident, which means observation continues
@@ -162,6 +205,18 @@ orphaned temporary files and migration backups — and then recreates a single
 default settings document so the app remains usable. It also clears the record
 that onboarding was completed, so the user is returned to a genuinely fresh
 state, not a partial one. Files the application does not own are never touched.
+
+It also clears what the running process had learned in memory — the rolling
+blink window, camera state, the recent-interruption record that feeds the hourly
+ceiling, the dismissal streak, the last completed recovery, and the participant
+code. Without that, a user who deleted everything would still find the product
+holding their prior behaviour against them, which is not what the control says
+it does.
+
+**Export is offered beside deletion and is never a condition of it.** Requiring
+someone to export before they may delete would be holding their own data hostage
+to a request they did not make. The Settings copy mentions the option once and
+does not ask again.
 
 ### Retention is enforced, not hoped for
 
@@ -228,7 +283,11 @@ These are out of scope for the product, not merely unimplemented:
 4. **Log files.** A future crash reporter or file logger would reintroduce an
    uncontrolled copy of user data. If one is ever added, it must be covered by
    Delete All Local Data.
-5. **Aggregate exports.** A "share my report" feature would create the first path
-   off the machine. It would need its own consent design and explicit review.
+5. **Export scope creep.** The export described above is now the only path by
+   which records can leave this machine, and the risk has changed shape rather
+   than gone away. The pressure will be to add "just one more field" because it
+   might be interesting later. The rule that holds the line is that every column
+   must bear on the single pilot question, and that free text is excluded
+   outright rather than case by case — see [pilot-export.md](pilot-export.md).
 6. **Inference beyond the evidence.** The privacy risk is not only what is stored
    but what is claimed. See [product-boundaries.md](product-boundaries.md).

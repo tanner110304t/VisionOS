@@ -131,6 +131,7 @@ export function makeCheckIn(overrides: Partial<SymptomCheckIn> = {}): SymptomChe
     focusingDifficulty: 2,
     headache: 0,
     optionalNotes: null,
+    kind: 'ad-hoc',
     ...overrides,
   };
 }

@@ -84,19 +84,29 @@ The three categories are therefore modelled and displayed separately, and the
 codebase has no function that combines them. Adding one would be a product
 decision requiring the boundary in this document to change first.
 
-## The product name is a working title
+## The product name
 
-The repository is called **VisionOS**; the application calls itself **Vision
-Workload**. Neither is settled, and this branch deliberately does not unify
-them — renaming is a product decision, not a refactor to slip into a feature
-branch.
+The application calls itself **Visual Recovery** — in the window title, the app
+shell, and every user-facing string. That is the name, and it is the one this
+document's boundary statement uses.
+
+The identifiers underneath it have not been changed and are not going to be
+casually: the repository is `VisionOS`, the package is `vision-workload-desktop`,
+and the Windows application identity is `com.visionworkload.desktop`. The last of
+those is load-bearing — it is the AppUserModelID Windows files toasts under, it
+must match the Start Menu shortcut, and changing it breaks notifications until
+every shortcut is rewritten. Renaming it is a migration, not a find-and-replace.
+
+An earlier version of this section said the application "calls itself Vision
+Workload". That stopped being true and was not noticed, which is the ordinary
+way a document becomes something nobody trusts.
 
 One constraint applies regardless: **Apple ships an operating system called
 `visionOS`.** Nothing in this product may imply association with, compatibility
-with, or endorsement by Apple, and no marketing should be built on the name
-before trademark clearance. Treat both names as placeholders.
+with, or endorsement by Apple, and no marketing should be built on the
+repository name before trademark clearance.
 
-The defensible one-line description, until a name is chosen:
+The defensible one-line description:
 
 > A privacy-first visual wellness companion that helps people build more
 > comfortable screen habits through local observation and timely breaks.

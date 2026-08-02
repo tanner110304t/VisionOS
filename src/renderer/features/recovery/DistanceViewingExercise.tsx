@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Intervention, PerceivedRelief } from '@shared/types/domain';
+import { ChoiceGroup } from '@renderer/components/ChoiceGroup';
 import { useAppContext } from '@renderer/hooks/useAppContext';
+import { useSnapshot } from '@renderer/hooks/useSnapshot';
 
 /**
  * The guided distance-viewing break.
@@ -16,6 +18,10 @@ import { useAppContext } from '@renderer/hooks/useAppContext';
  *
  * The countdown is a timer for a real-world action, not a measurement. Nothing
  * here verifies that the user looked away, and the copy never suggests it does.
+ * The ring exists so the remaining time can be read at a glance from across a
+ * desk — while looking at something else, which is the entire point — rather
+ * than requiring the user to watch a number on the screen they were asked to
+ * look away from.
  *
  * ## The three states, and why completion is separate from benefit
  *
@@ -26,7 +32,9 @@ import { useAppContext } from '@renderer/hooks/useAppContext';
  * been interrupted mid-thought, and that combination is the most useful thing
  * this product could learn.
  *
- * Answering is optional. A skipped answer stays null rather than defaulting.
+ * Answering is optional, and a skipped answer stays null rather than
+ * defaulting. The questions are omitted entirely when the user has turned
+ * outcome prompts off.
  */
 
 type Phase = 'ready' | 'active' | 'finished';
@@ -36,6 +44,7 @@ export function DistanceViewingExercise({
 }: {
   intervention: Intervention;
 }): React.JSX.Element {
+  const snapshot = useSnapshot();
   const { actions, pending } = useAppContext();
   const [phase, setPhase] = useState<Phase>('ready');
   const [secondsLeft, setSecondsLeft] = useState(intervention.suggestedDurationSeconds);
@@ -79,24 +88,38 @@ export function DistanceViewingExercise({
     };
   }, [phase, secondsLeft]);
 
+  const finish = (): void => {
+    void actions.respondToIntervention({
+      interventionId: intervention.id,
+      response: 'completed',
+      postInterventionRating: null,
+      // Null when unanswered. Defaulting either of these would be putting words
+      // in the user's mouth and would quietly bias every later comparison.
+      perceivedRelief: relief,
+      wasDisruptive,
+    });
+  };
+
   if (phase === 'ready') {
     return (
-      <section className="panel notice--suggestion" aria-live="polite">
-        <div className="panel-heading">
-          <h2>Look at something far away</h2>
-          <span className="panel-note">about {intervention.suggestedDurationSeconds} seconds</span>
+      <section className="card card--focus" aria-live="polite">
+        <div className="card__head">
+          <div className="card__title-group">
+            <h2>Look at something far away</h2>
+            <p className="card__note">about {intervention.suggestedDurationSeconds} seconds</p>
+          </div>
         </div>
         <p>
           Find something at least a few metres away — across the room, or out of a window — and rest
           your eyes on it. Looking at a distant object changes what your eyes are doing; looking at
           a picture of one on this screen does not.
         </p>
-        <p className="panel-note">Why now: {intervention.reason}</p>
+        <p className="card__note">Why now: {intervention.reason}</p>
 
         <div className="button-row">
           <button
             type="button"
-            className="button button--primary"
+            className="button button--primary button--hero"
             disabled={pending}
             onClick={() => {
               setPhase('active');
@@ -138,15 +161,38 @@ export function DistanceViewingExercise({
   }
 
   if (phase === 'active') {
+    const elapsed = intervention.suggestedDurationSeconds - secondsLeft;
+    const progress =
+      intervention.suggestedDurationSeconds === 0
+        ? 1
+        : elapsed / intervention.suggestedDurationSeconds;
+
     return (
-      <section className="panel notice--suggestion" aria-live="assertive">
-        <div className="panel-heading">
-          <h2>Looking away</h2>
-          <span className="panel-note">{secondsLeft}s</span>
+      <section className="card card--focus" aria-live="assertive">
+        <div className="card__head">
+          <div className="card__title-group">
+            <h2>Looking away</h2>
+            <p className="card__note">Keep your eyes on something distant.</p>
+          </div>
         </div>
+
+        <div style={{ display: 'grid', placeItems: 'center', padding: 'var(--space-4) 0' }}>
+          {/*
+            Decorative: the seconds remaining are also in the sentence below,
+            which is what a screen reader announces. A ring nobody can see
+            should not be announced twice.
+          */}
+          <div className="ring" style={{ '--progress': progress } as React.CSSProperties}>
+            <span className="ring__value" aria-hidden="true">
+              {secondsLeft}
+            </span>
+          </div>
+        </div>
+
         <p ref={activeRef} tabIndex={-1}>
-          Keep your eyes on something far away. {secondsLeft} seconds to go.
+          {secondsLeft} second{secondsLeft === 1 ? '' : 's'} to go.
         </p>
+
         <div className="button-row">
           <button
             type="button"
@@ -169,59 +215,64 @@ export function DistanceViewingExercise({
     );
   }
 
+  if (!snapshot.settings.outcomePromptsEnabled) {
+    return (
+      <section className="card card--focus" aria-live="polite">
+        <div className="card__head">
+          <div className="card__title-group">
+            <h2>Break finished</h2>
+          </div>
+        </div>
+        <div ref={finishedRef} tabIndex={-1}>
+          <p>That is the whole break. Back to it.</p>
+        </div>
+        <div className="button-row">
+          <button
+            type="button"
+            className="button button--primary"
+            disabled={pending}
+            aria-busy={pending}
+            onClick={finish}
+          >
+            Done
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
-    <section className="panel notice--suggestion" aria-live="polite">
-      <div className="panel-heading">
-        <h2>Break finished</h2>
-      </div>
-      <div ref={finishedRef} tabIndex={-1}>
-        <p>Two quick questions, both optional.</p>
-      </div>
-
-      <fieldset className="field">
-        <legend className="field__label-row">How do your eyes feel now?</legend>
-        <div className="button-row">
-          {(['better', 'same', 'worse'] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              className={`button${relief === option ? ' button--primary' : ''}`}
-              aria-pressed={relief === option}
-              onClick={() => {
-                setRelief(option);
-              }}
-            >
-              {option === 'better' ? 'Better' : option === 'same' ? 'About the same' : 'Worse'}
-            </button>
-          ))}
+    <section className="card card--focus" aria-live="polite">
+      <div className="card__head">
+        <div className="card__title-group">
+          <h2>Break finished</h2>
+          <p className="card__note">Two quick questions, both optional.</p>
         </div>
-      </fieldset>
+      </div>
+      <div ref={finishedRef} tabIndex={-1} />
 
-      <fieldset className="field">
-        <legend className="field__label-row">Did this arrive at a bad moment?</legend>
-        <div className="button-row">
-          <button
-            type="button"
-            className={`button${wasDisruptive === true ? ' button--primary' : ''}`}
-            aria-pressed={wasDisruptive === true}
-            onClick={() => {
-              setWasDisruptive(true);
-            }}
-          >
-            Yes, bad timing
-          </button>
-          <button
-            type="button"
-            className={`button${wasDisruptive === false ? ' button--primary' : ''}`}
-            aria-pressed={wasDisruptive === false}
-            onClick={() => {
-              setWasDisruptive(false);
-            }}
-          >
-            No, timing was fine
-          </button>
-        </div>
-      </fieldset>
+      <ChoiceGroup<PerceivedRelief>
+        legend="How do your eyes feel now?"
+        choices={[
+          { value: 'better', label: 'Better' },
+          { value: 'same', label: 'About the same' },
+          { value: 'worse', label: 'Worse' },
+        ]}
+        value={relief}
+        onChange={setRelief}
+        hint="Your own account. It is stored as you gave it and never turned into a score."
+      />
+
+      <ChoiceGroup<boolean>
+        legend="Did this arrive at a bad moment?"
+        choices={[
+          { value: true, label: 'Yes, bad timing' },
+          { value: false, label: 'No, timing was fine' },
+        ]}
+        value={wasDisruptive}
+        onChange={setWasDisruptive}
+        hint="A separate question. A break can help and still have interrupted something."
+      />
 
       <div className="button-row">
         <button
@@ -229,18 +280,7 @@ export function DistanceViewingExercise({
           className="button button--primary"
           disabled={pending}
           aria-busy={pending}
-          onClick={() => {
-            void actions.respondToIntervention({
-              interventionId: intervention.id,
-              response: 'completed',
-              postInterventionRating: null,
-              // Null when unanswered. Defaulting either of these would be
-              // putting words in the user's mouth and would quietly bias every
-              // later comparison.
-              perceivedRelief: relief,
-              wasDisruptive,
-            });
-          }}
+          onClick={finish}
         >
           Done
         </button>

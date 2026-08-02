@@ -347,6 +347,66 @@ Planned refinements, all behind the same interface:
 Each of these must pass the data-inventory test in
 [`docs/privacy-model.md`](privacy-model.md) before it is implemented.
 
+## Insights aggregation, and why it is cached
+
+`core/insights/insightsSummary.ts` reduces the whole stored history to the
+figures the Insights screen shows. It runs in the **main process**, not the
+renderer, because the snapshot carries only the twenty most recent records of
+each kind — a trend drawn from the tail of a truncated list is a trend about the
+truncation, and it would change shape as records aged out.
+
+Two properties are enforced there rather than in the view, because a view can be
+rewritten without noticing them:
+
+- **The two intervention origins are never pooled.** A recovery the user asked
+  for says nothing about whether the timing rules work.
+- **The helpful recovery yield is withheld, not zeroed,** when there are too few
+  suggestions or when none of the completed ones was rated. A zero numerator over
+  unrated rows reads as "nothing helped" when it means "nobody answered".
+
+`MonitoringService` memoises the result against the identity of the three record
+arrays plus the local day key. `buildSnapshot` runs once a second while a session
+is active, and the scan is O(records) over a history that grows without bound
+under `keep-until-deleted` retention — recomputing it every tick made the
+application slowly worse the longer it was left running, which is a poor property
+for a product whose proposition is being left running. `commit` is the only thing
+that replaces those arrays, so reference equality is an exact invalidation test
+rather than an approximation. The day key is carried because buckets are local
+calendar days and they move at midnight without any record changing.
+
+For the same reason the summary contains **no formatted labels**. An `Intl` call
+per day per snapshot was the dominant cost, and a date formatted in the main
+process would use the wrong locale anyway. The renderer formats `date`.
+
+## Pilot export
+
+`core/pilot/` builds the file contents; `main/pilotExportController.ts` opens the
+native folder picker and writes them. The split is the point: the core module is
+pure and cannot write anywhere, and the renderer never supplies or receives a
+path — the only reachable location is one a person chose in a dialog.
+
+This is also the one IPC channel that does not resolve to an `AppSnapshot`. Where
+the files went, and whether the user cancelled, is not application state and does
+not belong in one, so `Handler` returns `IpcResult<unknown>` and the export
+channel returns `PilotExportOutcome`.
+
+See [pilot-export.md](pilot-export.md).
+
+## Renderer structure
+
+The renderer holds no derived state: the main process owns the truth and pushes a
+whole snapshot on every change, which is why a reducer and a context suffice and
+no state-management library is needed.
+
+- `app/` — shell, routing, and two pure modules: `format.ts` (presentation
+  helpers) and `todayState.ts` (which situation Today is in, and therefore its
+  one primary action). Both are unit-tested. Business rules stay in `core`; these
+  decide presentation only, from facts the main process already settled.
+- `components/` — the design-system primitives. No feature knowledge.
+- `features/<area>/` — one directory per destination.
+- `styles/` — tokens, base, components, layout. See
+  [design-system.md](design-system.md).
+
 ## Testing strategy
 
 - **Unit** — pure functions: state machine, rules, policy, retention, validation.

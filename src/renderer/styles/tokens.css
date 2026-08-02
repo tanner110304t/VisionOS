@@ -1,0 +1,157 @@
+/*
+ * The design system's vocabulary.
+ *
+ * Every value a component is allowed to use lives here. A component that
+ * hard-codes a colour, a radius, or a duration is a component that will drift
+ * away from the rest of the application the first time any of them changes, so
+ * the rule is simple: screens compose tokens, they do not invent values.
+ *
+ * The palette is deep charcoal and ink rather than black. Pure black on an
+ * LCD panel makes every border and elevation change read as a hard edge, and
+ * the interface loses the sense of layered depth it depends on to show what
+ * sits above what.
+ */
+
+:root {
+  /* ------------------------------------------------------------- surfaces */
+  /*
+   * Five levels, each one step further forward. The order is fixed: canvas is
+   * the window itself, base is the reading area, raised is a card, overlay is
+   * something temporarily above a card, and inset is a well pressed into one.
+   */
+  --surface-canvas: #0a1015;
+  --surface-base: #0f1720;
+  --surface-raised: #151f2a;
+  --surface-overlay: #1b2733;
+  --surface-inset: #0c141c;
+
+  /* A card that is currently the subject of the screen, not just present. */
+  --surface-accented: #16242c;
+
+  /* ------------------------------------------------------------- borders */
+  --border-subtle: #22303c;
+  --border-strong: #31424f;
+  --border-accent: color-mix(in srgb, var(--accent) 45%, transparent);
+
+  /* ---------------------------------------------------------------- text */
+  /*
+   * Contrast against `--surface-base` (#0f1720):
+   *   primary   #e8eef3 → 14.4:1   secondary #a8b8c4 → 8.3:1
+   *   muted     #7d909e → 5.1:1    disabled  #5b6b77 → 3.1:1 (never body text)
+   * Muted stays above 4.5:1 because it carries real explanatory copy, not
+   * decoration. Disabled is used only where a control's own state already
+   * communicates unavailability by other means.
+   */
+  --text-primary: #e8eef3;
+  --text-secondary: #a8b8c4;
+  --text-muted: #7d909e;
+  --text-disabled: #5b6b77;
+  --text-on-accent: #06121a;
+
+  /* -------------------------------------------------------------- accent */
+  /*
+   * One signature accent, with one job: this is the product acting or the
+   * product's own state. It is never used for decoration, and never for a
+   * value that came from the user rather than from the application.
+   */
+  --accent: #5ec8be;
+  --accent-strong: #83ded5;
+  --accent-dim: #3d8f88;
+  --accent-wash: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-glow: color-mix(in srgb, var(--accent) 22%, transparent);
+
+  /* ------------------------------------------------------------ semantic */
+  /*
+   * Activity-pattern states, never clinical grades. See
+   * docs/product-boundaries.md — the words are `low`, `moderate`, `elevated`
+   * for the same reason these colours avoid a red/amber/green traffic light.
+   */
+  --state-low: #5ec88a;
+  --state-moderate: #e0b354;
+  --state-elevated: #e08a5e;
+  --state-unavailable: #64798a;
+  --danger: #e0685e;
+
+  /* ------------------------------------------------------------- spacing */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  /* --------------------------------------------------------------- shape */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* ----------------------------------------------------------- elevation */
+  /*
+   * Shadow alone is nearly invisible on a dark surface, so each level pairs a
+   * cast shadow with a light top edge. That top edge is what actually reads as
+   * "this is in front".
+   */
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-2: 0 4px 16px rgb(0 0 0 / 45%), inset 0 1px 0 rgb(255 255 255 / 4%);
+  --shadow-3: 0 16px 40px rgb(0 0 0 / 55%), inset 0 1px 0 rgb(255 255 255 / 6%);
+
+  /* ---------------------------------------------------------- typography */
+  /*
+   * Segoe UI Variable is the Windows 11 system face; the rest of the stack is
+   * the fallback chain for older Windows and for the test DOM.
+   */
+  --font-stack:
+    'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue',
+    Arial, sans-serif;
+  --font-display:
+    'Segoe UI Variable Display', 'Segoe UI Variable Text', 'Segoe UI', -apple-system, sans-serif;
+  --font-mono: 'Cascadia Mono', 'Consolas', ui-monospace, monospace;
+
+  --text-2xs: 0.7rem;
+  --text-xs: 0.78rem;
+  --text-sm: 0.86rem;
+  --text-base: 0.94rem;
+  --text-lg: 1.1rem;
+  --text-xl: 1.35rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.6rem;
+
+  --leading-tight: 1.2;
+  --leading-normal: 1.55;
+
+  --tracking-wide: 0.08em;
+
+  /* -------------------------------------------------------------- motion */
+  /*
+   * Every duration goes through a token so `prefers-reduced-motion` can set
+   * all of them to zero in one place. A component with a literal `200ms` in it
+   * would keep animating for a user who asked the operating system not to.
+   */
+  --motion-instant: 90ms;
+  --motion-fast: 140ms;
+  --motion-base: 220ms;
+  --motion-slow: 420ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* --------------------------------------------------------------- layout */
+  --sidebar-width: 232px;
+  --content-max: 940px;
+}
+
+/*
+ * Honour the operating system's reduced-motion preference by neutralising the
+ * duration tokens rather than by disabling individual animations. Anything
+ * built on the tokens is covered automatically, including code written later.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-instant: 1ms;
+    --motion-fast: 1ms;
+    --motion-base: 1ms;
+    --motion-slow: 1ms;
+  }
+}

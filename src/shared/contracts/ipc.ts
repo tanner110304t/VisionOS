@@ -4,6 +4,9 @@ import type {
   blinkMetricsSchema,
   blinkObservationInputSchema,
   cameraStateSchema,
+  dailyInsightSchema,
+  insightsSummarySchema,
+  outcomeTallySchema,
   thresholdConfigSchema,
 } from '@shared/validation/ipc.schemas';
 import type {
@@ -30,6 +33,27 @@ export type BlinkObservationInput = z.infer<typeof blinkObservationInputSchema>;
  */
 export type AppSnapshot = z.infer<typeof appSnapshotSchema>;
 
+export type OutcomeTally = z.infer<typeof outcomeTallySchema>;
+export type DailyInsight = z.infer<typeof dailyInsightSchema>;
+export type InsightsSummary = z.infer<typeof insightsSummarySchema>;
+
+/**
+ * What happened to a pilot export.
+ *
+ * Cancellation is a first-class outcome, not an error. A user who closes the
+ * folder picker has not hit a problem, and telling them "export failed" would
+ * be reporting their own decision back to them as a fault.
+ */
+export type PilotExportOutcome =
+  | {
+      status: 'written';
+      /** Where the files went, so the user can be told exactly that. */
+      directory: string;
+      fileNames: string[];
+      participantCode: string;
+    }
+  | { status: 'cancelled' };
+
 /**
  * Every channel is explicitly enumerated. The preload bridge exposes one
  * function per channel and nothing generic, so the renderer cannot reach an
@@ -54,6 +78,14 @@ export const IpcChannel = {
   RescueRequest: 'recovery:rescue-request',
   /** Renderer → main: send a test desktop notification. */
   NotificationTest: 'notification:test',
+  /**
+   * Renderer → main: write the pilot export to a folder the user picks.
+   *
+   * The only channel that does not resolve to a snapshot, because the thing the
+   * caller needs to know — where the files went, or that the user cancelled —
+   * is not application state and does not belong in one.
+   */
+  PilotExport: 'pilot:export',
   SnapshotChanged: 'app:snapshot-changed',
   NavigateRequested: 'app:navigate-requested',
   /** Main → renderer: open a specific intervention, e.g. from a notification. */
@@ -63,7 +95,7 @@ export const IpcChannel = {
 export type IpcChannelName = (typeof IpcChannel)[keyof typeof IpcChannel];
 
 /** Routes the tray can ask the renderer to open. */
-export type NavigationTarget = 'dashboard' | 'settings' | 'check-in';
+export type NavigationTarget = 'today' | 'rescue' | 'insights' | 'settings' | 'check-in';
 
 /**
  * Handlers never throw across the boundary; they resolve to a tagged result so
@@ -88,6 +120,8 @@ export interface VisionWorkloadApi {
   sendTestNotification(): Promise<IpcResult<AppSnapshot>>;
   /** The user asked for a recovery break themselves. */
   requestRescue(): Promise<IpcResult<AppSnapshot>>;
+  /** Writes the pilot export to a folder the user picks. Local only. */
+  exportPilotData(): Promise<IpcResult<PilotExportOutcome>>;
   onSnapshotChanged(listener: (snapshot: AppSnapshot) => void): () => void;
   onNavigateRequested(listener: (target: NavigationTarget) => void): () => void;
   onInterventionFocusRequested(listener: (interventionId: string) => void): () => void;

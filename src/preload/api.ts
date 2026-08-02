@@ -6,6 +6,7 @@ import {
   type CameraState,
   type IpcResult,
   type NavigationTarget,
+  type PilotExportOutcome,
   type VisionWorkloadApi,
 } from '@shared/contracts/ipc';
 import type {
@@ -64,6 +65,7 @@ export const visionWorkloadApi: VisionWorkloadApi = {
     invoke<AppSnapshot>(IpcChannel.CameraStateChanged, state),
   sendTestNotification: () => invoke<AppSnapshot>(IpcChannel.NotificationTest),
   requestRescue: () => invoke<AppSnapshot>(IpcChannel.RescueRequest),
+  exportPilotData: () => invoke<PilotExportOutcome>(IpcChannel.PilotExport),
   // The main process is the only sender on these channels, so the payload is
   // asserted here rather than re-validated in the sandboxed preload.
   onSnapshotChanged: (listener: (snapshot: AppSnapshot) => void) =>

@@ -24,6 +24,7 @@ import {
   ElectronNotificationAdapter,
 } from '@infrastructure/platform/electronNotificationAdapter';
 import { registerIpcHandlers } from './ipc/registerIpcHandlers';
+import { createPilotExportController } from './pilotExportController';
 import { createTrayController, type TrayController } from './tray';
 import { decideLaunch, mayBootstrap } from './instanceGuard';
 import { createMainWindow, revealWindow } from './window';
@@ -445,7 +446,16 @@ async function bootstrap(): Promise<void> {
     },
   });
 
-  registerIpcHandlers({ service, logger, getMainWindow: () => mainWindow });
+  registerIpcHandlers({
+    service,
+    logger,
+    getMainWindow: () => mainWindow,
+    exportPilotData: createPilotExportController({
+      service,
+      logger,
+      getMainWindow: () => mainWindow,
+    }),
+  });
 
   publishSnapshot(service.buildSnapshot());
 

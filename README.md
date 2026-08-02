@@ -170,9 +170,11 @@ signing identities that do not exist for this project. See
 ## Project structure
 
 ```
-├── docs/                     Architecture, privacy, boundaries, roadmap
+├── docs/                     Architecture, privacy, boundaries, design system,
+│                             pilot export, roadmaps
 ├── resources/                Generated application icons
-├── scripts/                  Build-time utilities (icon generation)
+├── scripts/                  Build-time utilities (icons, vision assets,
+│                             Windows notification registration)
 ├── src/
 │   ├── main/                 Electron main process — owns all state
 │   │   ├── main.ts           Lifecycle, permission policy, tick timer
@@ -181,16 +183,21 @@ signing identities that do not exist for this project. See
 │   │   └── ipc/              One validated handler per channel
 │   ├── preload/              Context-bridge API. No Node access
 │   ├── renderer/             React UI
-│   │   ├── app/              Shell, routing, state container, formatting
-│   │   ├── components/       Small reusable pieces
-│   │   ├── features/         dashboard, sessions, check-in,
-│   │   │                     interventions, settings, onboarding
+│   │   ├── app/              Shell, routing, state container, formatting,
+│   │   │                     Today presentation logic
+│   │   ├── components/       Design-system primitives (no feature knowledge)
+│   │   ├── features/         today, rescue, insights, check-in, settings,
+│   │   │                     onboarding, camera, interventions, recovery
 │   │   ├── hooks/  styles/  types/
 │   ├── core/                 Domain logic. No Electron, no React
 │   │   ├── domain/           Models, clock, identifiers, repository contract
 │   │   ├── sessions/         Session state machine and MonitoringService
 │   │   ├── scoring/          The three load rules, kept apart from the UI
-│   │   ├── interventions/    Catalog and policy
+│   │   ├── interventions/    Catalog, adaptive policy, outcome model
+│   │   ├── recovery/         Recovery state assessment
+│   │   ├── vision/           Blink detection, calibration, classification
+│   │   ├── insights/         Aggregation behind the Insights screen
+│   │   ├── pilot/            Local pilot export (pure; writes nothing)
 │   │   ├── sensors/          Sensor interfaces and explicit stand-ins
 │   │   └── privacy/          Data inventory and retention rules
 │   ├── infrastructure/       Adapters to the outside world
@@ -207,7 +214,9 @@ signing identities that do not exist for this project. See
 ## Privacy principles
 
 1. **Local-first.** Everything stays on this computer. There is no account, no
-   server, no analytics, and no network call of any kind.
+   server, no analytics, and no network call of any kind. The one way records
+   can leave is that you press **Export my data** and pick a folder; nothing is
+   uploaded, and the app cannot read the result back.
 2. **Nothing runs until you start it.** No session begins on launch.
 3. **Minimal input.** With blink monitoring off, the app reads exactly one thing
    from the system while a session runs: seconds since your last keyboard or
@@ -219,7 +228,8 @@ signing identities that do not exist for this project. See
    this device and discarded — never written, never sent. Permission is refused
    at the Electron session level whenever that setting is off.
 5. **You can delete everything.** Settings has a control that removes all local
-   data. Retention genuinely governs the file: under `session-only` no session,
+   data, including your participant code and what the running process had
+   learned about your interruptions. Exporting first is offered, never required. Retention genuinely governs the file: under `session-only` no session,
    suggestion, or check-in record is written to disk (your app settings still
    are), and 30-day pruning happens at load, when you change the setting, and
    before every write — never only at shutdown.

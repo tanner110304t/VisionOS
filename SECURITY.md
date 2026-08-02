@@ -6,6 +6,9 @@ enforced. Changing any of them is a security decision, not a preference.
 ## Threat model, briefly
 
 The application is local-first, has no server, no account, and no network calls.
+The single egress path is a user-initiated export to a folder chosen in a native
+dialog; the renderer never supplies or receives a file path. See
+[docs/pilot-export.md](docs/pilot-export.md).
 The realistic risks are therefore:
 
 1. **Renderer compromise via a supply-chain dependency** escalating to arbitrary

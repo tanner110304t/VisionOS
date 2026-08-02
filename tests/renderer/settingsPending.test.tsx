@@ -18,7 +18,7 @@ function mount(api: FakeApi): void {
 async function openSettings(api: FakeApi): Promise<void> {
   mount(api);
   (await screen.findByRole('button', { name: /^settings$/i })).click();
-  await screen.findByRole('heading', { name: /^monitoring$/i });
+  await screen.findByRole('heading', { name: /^monitoring and camera$/i });
 }
 
 function control(name: RegExp): HTMLElement {
@@ -44,7 +44,7 @@ describe('mutating controls are disabled while an action is pending', () => {
 
     expect(control(/launch at startup/i).hasAttribute('disabled')).toBe(true);
     expect(control(/system notifications/i).hasAttribute('disabled')).toBe(true);
-    expect(control(/suggestion mode/i).hasAttribute('disabled')).toBe(true);
+    expect(control(/how suggestions reach you/i).hasAttribute('disabled')).toBe(true);
     expect(control(/how often/i).hasAttribute('disabled')).toBe(true);
     expect(control(/preferred working distance/i).hasAttribute('disabled')).toBe(true);
     expect(control(/keep my records/i).hasAttribute('disabled')).toBe(true);
@@ -95,7 +95,7 @@ describe('mutating controls are disabled while an action is pending', () => {
     await waitFor(() => {
       expect(control(/system notifications/i).hasAttribute('disabled')).toBe(false);
     });
-    expect(control(/suggestion mode/i).hasAttribute('disabled')).toBe(false);
+    expect(control(/how suggestions reach you/i).hasAttribute('disabled')).toBe(false);
     expect(
       screen.getByRole('button', { name: /^delete all local data$/i }).hasAttribute('disabled'),
     ).toBe(false);

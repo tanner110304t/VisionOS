@@ -2,6 +2,7 @@ import type {
   AppSnapshot,
   BlinkMetrics,
   CameraState,
+  InsightsSummary,
   ThresholdConfig,
 } from '@shared/contracts/ipc';
 import type {
@@ -30,7 +31,9 @@ import type { IdFactory } from '@core/domain/identifiers';
 import type { LocalRepository } from '@core/domain/repository';
 import { defaultUserSettings } from '@core/domain/settings';
 import { definitionFor } from '@core/interventions/catalog';
+import { summariseInsights } from '@core/insights/insightsSummary';
 import type { AdaptiveContext, InterventionPolicy } from '@core/interventions/interventionPolicy';
+import { buildPilotExport, participantCodeFrom, type ExportFile } from '@core/pilot/pilotExport';
 import { applyRetention } from '@core/privacy/retention';
 import type { CalibrationStatus } from '@core/vision/calibrationState';
 import { evaluateLoads } from '@core/scoring';
@@ -155,6 +158,12 @@ function closureSortKey(session: PersistedSession): string {
   return session.endedAt ?? session.startedAt;
 }
 
+/** Everything an export needs, with the writing left to the caller. */
+export interface PreparedPilotExport {
+  files: ExportFile[];
+  participantCode: string;
+}
+
 export interface MonitoringEnvironment {
   appVersion: string;
   platform: string;
@@ -273,6 +282,30 @@ export class MonitoringService {
   private storageWarning: string | null = null;
   private initialized = false;
 
+  /**
+   * The last computed insights summary, with the inputs it was computed from.
+   *
+   * `buildSnapshot` runs on every tick — once a second while a session is
+   * active — and the summary is an O(records) scan over the entire stored
+   * history, which under `keep-until-deleted` retention grows without bound.
+   * Recomputing it every second would make the application slowly worse the
+   * longer someone used it, which is a poor property for a product whose whole
+   * proposition is being left running.
+   *
+   * Invalidation is by identity rather than by content hash: `commit` is the
+   * only thing that replaces these arrays, and it replaces them whenever a
+   * record changes, so a reference comparison is exact rather than approximate.
+   * The day key is carried too, because the buckets are local calendar days and
+   * they move at midnight without any record changing.
+   */
+  private insightsCache: {
+    summary: InsightsSummary;
+    dayKey: string;
+    sessions: PersistedSession[];
+    interventions: Intervention[];
+    checkIns: SymptomCheckIn[];
+  } | null = null;
+
   constructor(private readonly deps: MonitoringServiceDependencies) {}
 
   /* ---------------------------------------------------------- public API */
@@ -376,6 +409,23 @@ export class MonitoringService {
   /** Resolves once every queued operation has finished. */
   settled(): Promise<void> {
     return this.queue.drain();
+  }
+
+  /**
+   * Builds the pilot export files, minting a participant code if this
+   * installation does not have one yet.
+   *
+   * Goes through the queue like every other write, because it can persist the
+   * new code — and a code written outside the single-writer boundary could be
+   * lost by a concurrent save, leaving two exports from the same machine
+   * carrying different identities.
+   *
+   * It returns file *contents*. Nothing here touches the file system, opens a
+   * dialog, or knows where the user wants the result: the main process owns
+   * all of that, so this stays testable and cannot write anywhere by accident.
+   */
+  preparePilotExport(): Promise<Result<PreparedPilotExport>> {
+    return this.queue.run(() => this.preparePilotExportInternal());
   }
 
   getSettings(): UserSettings {
@@ -650,12 +700,16 @@ export class MonitoringService {
       return err(parsed.error);
     }
     const values: SymptomCheckInInput = parsed.value;
+    const { kind, ...scales } = values;
 
     const checkIn: SymptomCheckIn = {
-      ...values,
+      ...scales,
       id: this.deps.createId(),
       recordedAt: toIsoTimestamp(this.deps.clock.now()),
       sessionId: this.runtime?.session.id ?? null,
+      // Absent means the user opened the screen and filled it in, which is what
+      // every check-in was before the baseline and end-of-day flows existed.
+      kind: kind ?? 'ad-hoc',
     };
 
     const persisted = await this.persistAndCommit({ checkIns: [...this.checkIns, checkIn] });
@@ -663,6 +717,45 @@ export class MonitoringService {
       return persisted;
     }
     return ok(this.emit());
+  }
+
+  private async preparePilotExportInternal(): Promise<Result<PreparedPilotExport>> {
+    if (this.storageError !== null) {
+      // Exporting from a document that could not be read would produce a file
+      // that silently omits whatever failed to parse.
+      return err(
+        'Stored data could not be read, so an export would be incomplete. ' +
+          'Resolve the storage problem first.',
+      );
+    }
+
+    let participantCode = this.settings.pilotParticipantCode;
+    if (participantCode === null) {
+      participantCode = participantCodeFrom(this.deps.createId());
+      // Persisted before the files are built, so the same installation cannot
+      // hand out two different codes if a later export happens to race this one.
+      const saved = await this.persistAndCommit({
+        settings: { ...this.settings, pilotParticipantCode: participantCode },
+      });
+      if (!saved.ok) {
+        return err(saved.error);
+      }
+      this.emit();
+    }
+
+    const files = buildPilotExport({
+      state: {
+        settings: this.settings,
+        sessions: this.sessions,
+        interventions: this.interventions,
+        checkIns: this.checkIns,
+      },
+      participantCode,
+      appVersion: this.deps.environment.appVersion,
+      exportedAt: this.deps.clock.now(),
+    });
+
+    return ok({ files, participantCode });
   }
 
   private async respondToInterventionInternal(input: unknown): Promise<Result<AppSnapshot>> {
@@ -1348,11 +1441,42 @@ export class MonitoringService {
       pendingIntervention: this.pendingIntervention,
       recentInterventions: [...this.interventions].slice(-RECENT_RECORD_LIMIT).reverse(),
       recentCheckIns: [...this.checkIns].slice(-RECENT_RECORD_LIMIT).reverse(),
+      insights: this.buildInsights(now),
       lastSessionSummary: this.deriveLastSessionSummary(),
       storageError: this.storageError,
       storageWarning: this.storageWarning,
       generatedAt: toIsoTimestamp(now),
     };
+  }
+
+  /** See `insightsCache` for why this is not simply recomputed each time. */
+  private buildInsights(now: Date): InsightsSummary {
+    const dayKey = `${String(now.getFullYear())}-${String(now.getMonth())}-${String(now.getDate())}`;
+    const cached = this.insightsCache;
+    if (
+      cached !== null &&
+      cached.dayKey === dayKey &&
+      cached.sessions === this.sessions &&
+      cached.interventions === this.interventions &&
+      cached.checkIns === this.checkIns
+    ) {
+      return cached.summary;
+    }
+
+    const summary = summariseInsights({
+      sessions: this.sessions,
+      interventions: this.interventions,
+      checkIns: this.checkIns,
+      now,
+    });
+    this.insightsCache = {
+      summary,
+      dayKey,
+      sessions: this.sessions,
+      interventions: this.interventions,
+      checkIns: this.checkIns,
+    };
+    return summary;
   }
 
   /**

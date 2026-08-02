@@ -111,6 +111,16 @@ All records live in one versioned document, so adding a type means touching
 4. The staged-state plumbing in `MonitoringService` (`stage`, `commit`).
 5. The inventory in `core/privacy/dataInventory.ts`, which Settings renders.
 6. Tests covering migration from the previous version, retention, and deletion.
+7. A decision about the **pilot export** in `core/pilot/pilotExport.ts`: either a
+   column, a bumped `EXPORT_SCHEMA_VERSION`, and an entry in the data dictionary
+   — or a deliberate exclusion. Adding a stored field and saying nothing is how
+   an export drifts from "what the pilot question needs" to "whatever we happen
+   to have".
+
+Deleting a record type is the same list in reverse, plus the in-memory state in
+`MonitoringService`. "Delete all local data" must clear what the running process
+learned as well as what is on disk; a field left in memory keeps steering the
+product after the user was told it was gone.
 
 Never add a per-record repository method. The repository is document-oriented on
 purpose: per-record upserts reintroduce the read-modify-write race that the
@@ -161,6 +171,8 @@ Any change to these needs an explicit look at [SECURITY.md](SECURITY.md):
 - the permission handlers in `src/main/main.ts`
 - the Content Security Policy in `electron.vite.config.ts`
 - anything under `src/infrastructure/camera/`
+- `src/main/pilotExportController.ts` and `src/core/pilot/` — the only path by
+  which records can leave the machine
 
 Adding a network call, a log file, or a new stored field is a privacy change and
 must update [docs/privacy-model.md](docs/privacy-model.md).

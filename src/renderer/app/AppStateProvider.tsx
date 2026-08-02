@@ -1,12 +1,24 @@
 import { createContext, useCallback, useEffect, useMemo, useReducer, type ReactNode } from 'react';
-import type { AppSnapshot, IpcResult, NavigationTarget } from '@shared/contracts/ipc';
+import type {
+  AppSnapshot,
+  IpcResult,
+  NavigationTarget,
+  PilotExportOutcome,
+} from '@shared/contracts/ipc';
 import type {
   InterventionResponseInput,
   SymptomCheckInInput,
   UserSettingsUpdate,
 } from '@shared/types/domain';
 
-export type Route = 'onboarding' | 'dashboard' | 'check-in' | 'settings';
+/**
+ * The destinations.
+ *
+ * `today` was called `dashboard`. The word described the layout rather than the
+ * question the screen answers, and a screen named after its own widgets tends
+ * to accumulate more of them.
+ */
+export type Route = 'onboarding' | 'today' | 'rescue' | 'insights' | 'check-in' | 'settings';
 
 /**
  * What every action reports back. Screens must branch on this before resetting
@@ -37,7 +49,7 @@ type AppAction =
 const initialState: AppState = {
   status: 'loading',
   snapshot: null,
-  route: 'dashboard',
+  route: 'today',
   actionError: null,
   pending: false,
 };
@@ -51,11 +63,7 @@ function reducer(state: AppState, action: AppAction): AppState {
         ...state,
         status: 'ready',
         snapshot: action.snapshot,
-        route: mustOnboard
-          ? 'onboarding'
-          : state.route === 'onboarding'
-            ? 'dashboard'
-            : state.route,
+        route: mustOnboard ? 'onboarding' : state.route === 'onboarding' ? 'today' : state.route,
       };
     }
     case 'core-unavailable':
@@ -86,6 +94,16 @@ export interface AppActions {
   sendTestNotification: () => Promise<ActionOutcome>;
   /** The user asked for a recovery break themselves. */
   requestRescue: () => Promise<ActionOutcome>;
+  /**
+   * Writes the pilot export to a folder the user picks.
+   *
+   * The only action that does not resolve to a snapshot, so it does not use
+   * `run`: the caller needs to know where the files went, or that the user
+   * cancelled, and neither of those is application state.
+   */
+  exportPilotData: () => Promise<
+    { ok: true; outcome: PilotExportOutcome } | { ok: false; error: string }
+  >;
 }
 
 export interface AppContextValue extends AppState {
@@ -161,6 +179,11 @@ export function AppStateProvider({ children }: { children: ReactNode }): React.J
         deleteAllData: unavailable,
         sendTestNotification: unavailable,
         requestRescue: unavailable,
+        exportPilotData: () => {
+          const error = 'The application core is not available.';
+          dispatch({ type: 'action-failed', error });
+          return Promise.resolve({ ok: false, error });
+        },
       };
     }
 
@@ -190,6 +213,22 @@ export function AppStateProvider({ children }: { children: ReactNode }): React.J
       deleteAllData: () => run(() => api.deleteAllData()),
       sendTestNotification: () => run(() => api.sendTestNotification()),
       requestRescue: () => run(() => api.requestRescue()),
+      exportPilotData: async () => {
+        dispatch({ type: 'action-started' });
+        try {
+          const result = await api.exportPilotData();
+          if (!result.ok) {
+            dispatch({ type: 'action-failed', error: result.error });
+            return { ok: false, error: result.error };
+          }
+          dispatch({ type: 'action-succeeded' });
+          return { ok: true, outcome: result.value };
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          dispatch({ type: 'action-failed', error: `Something went wrong: ${message}` });
+          return { ok: false, error: message };
+        }
+      },
     };
   }, [api, applyResult]);
 

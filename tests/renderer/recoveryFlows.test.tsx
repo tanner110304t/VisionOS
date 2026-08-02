@@ -19,6 +19,11 @@ import { createFakeApi, makeSnapshot, type FakeApi } from './support/fakeApi';
 
 let api: FakeApi;
 
+/** Opens a destination from the sidebar. */
+async function goTo(name: RegExp): Promise<void> {
+  (await screen.findByRole('button', { name })).click();
+}
+
 /** Finds a button by accessible name and clicks it, as the other suites do. */
 async function press(name: RegExp): Promise<void> {
   (await screen.findByRole('button', { name })).click();
@@ -45,7 +50,7 @@ function pendingDistanceReset(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function renderDashboard(snapshotOverrides: Record<string, unknown> = {}): void {
+function renderApp(snapshotOverrides: Record<string, unknown> = {}): void {
   const snapshot = makeSnapshot({
     session: {
       id: 'session-1',
@@ -65,7 +70,7 @@ function renderDashboard(snapshotOverrides: Record<string, unknown> = {}): void 
   window.visionWorkload = api;
 
   // Mounted through App so the provider has delivered its first snapshot;
-  // the dashboard on its own throws before one arrives.
+  // a screen on its own throws before one arrives.
   render(
     <AppStateProvider>
       <App />
@@ -85,7 +90,7 @@ afterEach(() => {
 
 describe('the rescue entry point', () => {
   it('is offered in plain language, without asking the user to self-diagnose', async () => {
-    renderDashboard();
+    renderApp();
     const button = await screen.findByRole('button', {
       name: /my eyes feel dry, tired, or blurry/i,
     });
@@ -95,7 +100,7 @@ describe('the rescue entry point', () => {
   });
 
   it('reaches the bridge exactly once when pressed', async () => {
-    renderDashboard();
+    renderApp();
     await press(/my eyes feel dry, tired, or blurry/i);
 
     await waitFor(() => {
@@ -104,7 +109,7 @@ describe('the rescue entry point', () => {
   });
 
   it('is unavailable without a running session, rather than failing silently', async () => {
-    renderDashboard({ session: null });
+    renderApp({ session: null });
     const button = await screen.findByRole('button', {
       name: /my eyes feel dry, tired, or blurry/i,
     });
@@ -112,7 +117,7 @@ describe('the rescue entry point', () => {
   });
 
   it('says what it will do and does not claim to know why the eyes feel that way', async () => {
-    renderDashboard();
+    renderApp();
     const note = await screen.findByText(/cannot tell why your eyes feel this way/i);
     expect(note).toBeTruthy();
   });
@@ -120,7 +125,8 @@ describe('the rescue entry point', () => {
 
 describe('the guided distance-viewing exercise', () => {
   it('asks for a real distant target, not an on-screen one', async () => {
-    renderDashboard({ pendingIntervention: pendingDistanceReset() });
+    renderApp({ pendingIntervention: pendingDistanceReset() });
+    await goTo(/^rescue/i);
 
     expect(await screen.findByText(/across the room, or out of a window/i)).toBeTruthy();
     // The distinction the product must never blur.
@@ -128,19 +134,22 @@ describe('the guided distance-viewing exercise', () => {
   });
 
   it('explains why it fired', async () => {
-    renderDashboard({ pendingIntervention: pendingDistanceReset() });
+    renderApp({ pendingIntervention: pendingDistanceReset() });
+    await goTo(/^rescue/i);
     expect(await screen.findByText(/Recovery recommended because/i)).toBeTruthy();
   });
 
   it('moves from ready to active when started', async () => {
-    renderDashboard({ pendingIntervention: pendingDistanceReset() });
+    renderApp({ pendingIntervention: pendingDistanceReset() });
+    await goTo(/^rescue/i);
 
     await press(/^start$/i);
-    expect(await screen.findByText(/keep your eyes on something far away/i)).toBeTruthy();
+    expect(await screen.findByText(/keep your eyes on something distant/i)).toBeTruthy();
   });
 
   it('can be stopped part-way, and records that as a dismissal', async () => {
-    renderDashboard({ pendingIntervention: pendingDistanceReset() });
+    renderApp({ pendingIntervention: pendingDistanceReset() });
+    await goTo(/^rescue/i);
 
     await press(/^start$/i);
     await press(/^stop$/i);
@@ -151,13 +160,15 @@ describe('the guided distance-viewing exercise', () => {
   });
 
   it('offers "remind me later" and "not now" before starting', async () => {
-    renderDashboard({ pendingIntervention: pendingDistanceReset() });
+    renderApp({ pendingIntervention: pendingDistanceReset() });
+    await goTo(/^rescue/i);
     expect(await screen.findByRole('button', { name: /remind me later/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /not now/i })).toBeTruthy();
   });
 
   it('reaches the finished state and asks two separate questions', async () => {
-    renderDashboard({ pendingIntervention: pendingDistanceReset({ suggestedDurationSeconds: 1 }) });
+    renderApp({ pendingIntervention: pendingDistanceReset({ suggestedDurationSeconds: 1 }) });
+    await goTo(/^rescue/i);
 
     await press(/^start$/i);
 
@@ -169,18 +180,20 @@ describe('the guided distance-viewing exercise', () => {
   });
 
   it('does not trap focus: the rest of the window stays reachable', async () => {
-    renderDashboard({ pendingIntervention: pendingDistanceReset() });
+    renderApp({ pendingIntervention: pendingDistanceReset() });
+    await goTo(/^rescue/i);
 
     await press(/^start$/i);
     // A control outside the exercise is still focusable while it runs.
-    const outside = screen.getByRole('button', { name: /record a check-in/i });
+    const outside = screen.getByRole('button', { name: /^settings$/i });
     outside.focus();
     expect(document.activeElement).toBe(outside);
   });
 
   it('gives the countdown an assertive live region so it is announced', async () => {
     const { container } = { container: document.body };
-    renderDashboard({ pendingIntervention: pendingDistanceReset() });
+    renderApp({ pendingIntervention: pendingDistanceReset() });
+    await goTo(/^rescue/i);
 
     await press(/^start$/i);
     expect(container.querySelector('[aria-live="assertive"]')).not.toBeNull();
@@ -189,12 +202,13 @@ describe('the guided distance-viewing exercise', () => {
 
 describe('a plain suggestion keeps the plain prompt', () => {
   it('does not wrap a blink reset in the guided exercise', async () => {
-    renderDashboard({
+    renderApp({
       pendingIntervention: pendingDistanceReset({
         type: 'voluntary-blink-reset',
         trigger: 'long-time-since-blink',
       }),
     });
+    await goTo(/^rescue/i);
 
     expect(await screen.findByRole('button', { name: /i did this/i })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^start$/i })).toBeNull();

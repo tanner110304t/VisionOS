@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Panel } from '@renderer/components/Panel';
+import { Card } from '@renderer/components/Card';
 import { useAppContext } from '@renderer/hooks/useAppContext';
 
 const STEPS = 4;
@@ -45,12 +45,12 @@ export function OnboardingScreen(): React.JSX.Element {
 
   return (
     <div className="content-column">
-      <Panel>
+      <Card>
         <h1>Welcome to Visual Recovery</h1>
-        <p className="panel-note">
+        <p className="card__note">
           Step {step + 1} of {STEPS}
         </p>
-      </Panel>
+      </Card>
 
       {step === 0 ? <WhatItDoes /> : null}
       {step === 1 ? <WhatItIsNot /> : null}
@@ -124,7 +124,7 @@ export function OnboardingScreen(): React.JSX.Element {
 
 function WhatItDoes(): React.JSX.Element {
   return (
-    <Panel title="What this application does">
+    <Card title="What this application does">
       <p>
         It helps you notice long stretches of uninterrupted screen work and suggests short, ordinary
         breaks — such as looking at something further away for a few seconds.
@@ -135,13 +135,13 @@ function WhatItDoes(): React.JSX.Element {
         time apart from break time.
       </p>
       <p>Everything it records stays on this computer. Nothing is sent anywhere.</p>
-    </Panel>
+    </Card>
   );
 }
 
 function WhatItIsNot(): React.JSX.Element {
   return (
-    <Panel title="What this application does not do">
+    <Card title="What this application does not do">
       <p>
         <strong>
           This is a general wellness tool. It is not a medical device and it does not provide
@@ -159,7 +159,7 @@ function WhatItIsNot(): React.JSX.Element {
         If your eyes hurt, your vision changes, or discomfort persists, speak to a qualified eye
         care professional. Nothing shown here should delay that.
       </p>
-    </Panel>
+    </Card>
   );
 }
 
@@ -170,7 +170,7 @@ function WhatItIsNot(): React.JSX.Element {
  */
 function CameraChoice({ cameraAvailable }: { cameraAvailable: boolean }): React.JSX.Element {
   return (
-    <Panel title="Optional: blink monitoring with your camera">
+    <Card title="Optional: blink monitoring with your camera">
       <p>
         Visual Recovery can use your webcam to notice when you blink, so it can suggest a blink
         reset if your blinking drops off during long stretches of focus. This is entirely optional.
@@ -203,25 +203,25 @@ function CameraChoice({ cameraAvailable }: { cameraAvailable: boolean }): React.
         in Settings.
       </p>
 
-      <p className="panel-note">
+      <p className="card__note">
         This looks at when your eyes close, nothing more. It does not assess your eye health,
         diagnose eye strain, detect damage, or replace an eye examination.
       </p>
 
       {cameraAvailable ? null : (
-        <p className="notice notice--info">
+        <p className="notice">
           The blink-detection files are not installed on this computer, so this option is not
           available yet. You can continue without it and enable it later from Settings once they are
           installed.
         </p>
       )}
-    </Panel>
+    </Card>
   );
 }
 
 function YouAreInControl(): React.JSX.Element {
   return (
-    <Panel title="You stay in control">
+    <Card title="You stay in control">
       <ul>
         <li>Nothing is observed until you press Start.</li>
         <li>You can pause, resume, or end a session at any time, from the app or the tray icon.</li>
@@ -236,6 +236,6 @@ function YouAreInControl(): React.JSX.Element {
         </li>
         <li>Settings has a control that deletes everything stored on this computer.</li>
       </ul>
-    </Panel>
+    </Card>
   );
 }

@@ -8,6 +8,7 @@ import {
   v3DocumentSchema,
   v4DocumentSchema,
   v5DocumentSchema,
+  v6DocumentSchema,
 } from '@shared/validation/persistence.schemas';
 import { parseWith } from '@shared/validation/parse';
 
@@ -190,11 +191,47 @@ function migrateV4ToV5(document: unknown, context: MigrationContext): Result<unk
   });
 }
 
+/**
+ * Version 6 adds local outcome tracking and pilot export.
+ *
+ * Every fill here is the honest value rather than a convenient one. The
+ * participant code stays null: it is generated on first export, and minting one
+ * during a migration would create an identifier for a user who has not asked to
+ * export anything. The exposure band stays null because nobody has been asked.
+ * Outcome prompts default on, matching a fresh installation — the question is
+ * the only route this product has to knowing whether it helps, and it is one
+ * toggle away in Settings.
+ *
+ * Existing check-ins become `ad-hoc`, which is what all of them were: the
+ * baseline and end-of-day flows did not exist when they were written.
+ */
+function migrateV5ToV6(document: unknown, context: MigrationContext): Result<unknown> {
+  const parsed = parseWith(v5DocumentSchema, document);
+  if (!parsed.ok) {
+    return err(`Stored data is not a readable version 5 document: ${parsed.error}`);
+  }
+  const source = parsed.value;
+
+  return ok({
+    schemaVersion: 6,
+    settings: {
+      ...source.settings,
+      pilotParticipantCode: null,
+      dailyScreenExposureBand: null,
+      outcomePromptsEnabled: context.defaultSettings.outcomePromptsEnabled,
+    },
+    sessions: source.sessions,
+    interventions: source.interventions,
+    checkIns: source.checkIns.map((checkIn) => ({ ...checkIn, kind: 'ad-hoc' as const })),
+  });
+}
+
 const MIGRATIONS: MigrationStep[] = [
   { from: 1, to: 2, migrate: migrateV1ToV2 },
   { from: 2, to: 3, migrate: migrateV2ToV3 },
   { from: 3, to: 4, migrate: migrateV3ToV4 },
   { from: 4, to: 5, migrate: migrateV4ToV5 },
+  { from: 5, to: 6, migrate: migrateV5ToV6 },
 ];
 
 export interface MigrationOutcome {
@@ -248,7 +285,7 @@ export function migrateToCurrent(
     version = step.to;
   }
 
-  const final = parseWith(v5DocumentSchema, current);
+  const final = parseWith(v6DocumentSchema, current);
   if (!final.ok) {
     return err(`Stored data is not valid after migration: ${final.error}`);
   }

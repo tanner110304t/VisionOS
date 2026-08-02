@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Panel } from '@renderer/components/Panel';
+import { Card } from '@renderer/components/Card';
 import { useAppContext } from '@renderer/hooks/useAppContext';
 
 /**
@@ -36,10 +36,10 @@ export function StorageRecoveryScreen({ detail }: { detail: string }): React.JSX
   };
 
   return (
-    <div className="app-shell">
-      <main className="app-main">
-        <div className="content-column">
-          <Panel title="Your saved data could not be read">
+    <div className="takeover">
+      <div className="takeover__column">
+        <>
+          <Card title="Your saved data could not be read">
             <p role="alert">
               Visual Recovery could not read the file it stores your history in, so it has stopped
               saving anything new.
@@ -48,10 +48,10 @@ export function StorageRecoveryScreen({ detail }: { detail: string }): React.JSX
               <strong>Your file has not been changed.</strong> It was left exactly as it is rather
               than being overwritten, in case you or someone else can recover something from it.
             </p>
-            <p className="panel-note">Details: {detail}</p>
-          </Panel>
+            <p className="card__note">Details: {detail}</p>
+          </Card>
 
-          <Panel title="Starting fresh">
+          <Card title="Starting fresh">
             <p>
               The only way to continue in the application is to delete the stored data and begin
               again. This removes every session, suggestion, and check-in on this computer, and
@@ -106,9 +106,9 @@ export function StorageRecoveryScreen({ detail }: { detail: string }): React.JSX
                 Nothing was deleted, so your data is still exactly as it was. {deleteError}
               </p>
             )}
-          </Panel>
-        </div>
-      </main>
+          </Card>
+        </>
+      </div>
     </div>
   );
 }

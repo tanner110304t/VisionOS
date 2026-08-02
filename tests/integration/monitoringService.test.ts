@@ -402,6 +402,7 @@ describe('retention takes effect immediately, not at shutdown', () => {
             id: 'ancient',
             recordedAt: '2020-01-01T09:00:00.000Z',
             sessionId: null,
+            kind: 'ad-hoc' as const,
             overallDiscomfort: 1,
             dryness: 1,
             temporaryBlur: 1,

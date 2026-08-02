@@ -70,7 +70,7 @@ describe('migrating version 1 to the current version', () => {
 
     expect(result.value.migrated).toBe(true);
     // A version 1 document is carried through every intervening step.
-    expect(result.value.appliedSteps).toEqual(['1->2', '2->3', '3->4', '4->5']);
+    expect(result.value.appliedSteps).toEqual(['1->2', '2->3', '3->4', '4->5', '5->6']);
     expect(result.value.state.sessions).toHaveLength(1);
     expect(result.value.state.interventions).toHaveLength(1);
     expect(result.value.state.checkIns).toHaveLength(1);
@@ -199,7 +199,7 @@ describe('migrating version 2 to version 3', () => {
     const result = migrateToCurrent(v2Document(), defaultUserSettings);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.appliedSteps).toEqual(['2->3', '3->4', '4->5']);
+    expect(result.value.appliedSteps).toEqual(['2->3', '3->4', '4->5', '5->6']);
   });
 });
 
@@ -357,7 +357,9 @@ describe('migrating version 3 to version 4', () => {
     if (!migrated.ok) return;
 
     const again = migrateToCurrent(
-      { schemaVersion: 5, ...migrated.value.state },
+      // The constant, not a literal: this asserts "already current", which is a
+      // different claim from "version 5" and stays true when the version moves.
+      { schemaVersion: CURRENT_SCHEMA_VERSION, ...migrated.value.state },
       defaultUserSettings,
     );
     expect(again.ok).toBe(true);
@@ -371,12 +373,18 @@ describe('migrating version 3 to version 4', () => {
       v3Document([{ id: 'a', blinkCount: 1, validObservationSeconds: 1 }]),
       defaultUserSettings,
     );
-    expect(result.ok && result.value.appliedSteps).toEqual(['3->4', '4->5']);
+    expect(result.ok && result.value.appliedSteps).toEqual(['3->4', '4->5', '5->6']);
   });
 
   it('carries a version 1 document through every step', () => {
     const result = migrateToCurrent(v1Document(), defaultUserSettings);
-    expect(result.ok && result.value.appliedSteps).toEqual(['1->2', '2->3', '3->4', '4->5']);
+    expect(result.ok && result.value.appliedSteps).toEqual([
+      '1->2',
+      '2->3',
+      '3->4',
+      '4->5',
+      '5->6',
+    ]);
   });
 });
 
@@ -503,7 +511,7 @@ describe('migrating version 4 to version 5', () => {
 
   it('applies exactly one step from version 4', () => {
     const result = migrateToCurrent(v4Document(), defaultUserSettings);
-    expect(result.ok && result.value.appliedSteps).toEqual(['4->5']);
+    expect(result.ok && result.value.appliedSteps).toEqual(['4->5', '5->6']);
   });
 
   it('refuses a document from a newer build rather than rewriting it', () => {

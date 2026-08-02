@@ -106,6 +106,48 @@ export const blinkMetricsSchema = z.object({
   noBlinksDespiteSignal: z.boolean(),
 });
 
+/**
+ * Aggregates over the whole stored history, computed in the main process.
+ *
+ * They are in the snapshot rather than derived in the renderer because the
+ * renderer only receives the twenty most recent records of each kind. A trend
+ * computed from the tail of a truncated list would be a trend about the
+ * truncation, and it would change shape as records aged out.
+ */
+export const outcomeTallySchema = z.object({
+  delivered: z.number().int().nonnegative(),
+  completed: z.number().int().nonnegative(),
+  dismissed: z.number().int().nonnegative(),
+  helpful: z.number().int().nonnegative(),
+  rated: z.number().int().nonnegative(),
+  badlyTimed: z.number().int().nonnegative(),
+  timingRated: z.number().int().nonnegative(),
+});
+
+export const dailyInsightSchema = z.object({
+  date: z.string().min(1),
+  workingMinutes: z.number().int().nonnegative(),
+  longestStretchMinutes: z.number().int().nonnegative(),
+  automaticDelivered: z.number().int().nonnegative(),
+  recoveriesCompleted: z.number().int().nonnegative(),
+  checkInCount: z.number().int().nonnegative(),
+});
+
+export const insightsSummarySchema = z.object({
+  windowDays: z.number().int().positive(),
+  days: z.array(dailyInsightSchema),
+  automatic: outcomeTallySchema,
+  rescue: outcomeTallySchema,
+  /** Null whenever it cannot be stated honestly; the reason says which case. */
+  helpfulRecoveryYield: z.number().min(0).max(1).nullable(),
+  yieldUnavailableReason: z.enum(['insufficient-prompts', 'no-answers']).nullable(),
+  totalWorkingMinutes: z.number().int().nonnegative(),
+  longestStretchMinutes: z.number().int().nonnegative(),
+  checkInCount: z.number().int().nonnegative(),
+  averageOverallDiscomfort: z.number().min(0).max(10).nullable(),
+  hasAnyRecords: z.boolean(),
+});
+
 export const appSnapshotSchema = z.object({
   appVersion: z.string().min(1),
   platform: z.string().min(1),
@@ -133,6 +175,7 @@ export const appSnapshotSchema = z.object({
   pendingIntervention: interventionSchema.nullable(),
   recentInterventions: z.array(interventionSchema),
   recentCheckIns: z.array(symptomCheckInSchema),
+  insights: insightsSummarySchema,
   lastSessionSummary: sessionSummarySchema.nullable(),
   /**
    * Set when stored data could not be read and normal writes are blocked. The

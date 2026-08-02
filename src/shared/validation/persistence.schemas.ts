@@ -19,7 +19,29 @@ import {
  */
 
 /** Bump when the on-disk shape changes, and add a migration for it. */
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
+
+/**
+ * The check-in shape as it stood through version 5, frozen here.
+ *
+ * Version 6 adds `kind`, which distinguishes a starting point from a daily
+ * reading from something typed mid-afternoon. Every check-in written before
+ * version 6 lacks the field entirely, so the older document schemas keep the
+ * older shape and the migration fills it in.
+ */
+export const preV6CheckInSchema = symptomCheckInSchema.omit({ kind: true });
+
+/**
+ * The settings shape as it stood through version 5.
+ *
+ * Version 6 adds the three pilot-participation fields. None of them changes
+ * how anything already stored is interpreted.
+ */
+export const preV6SettingsSchema = userSettingsSchema.omit({
+  pilotParticipantCode: true,
+  dailyScreenExposureBand: true,
+  outcomePromptsEnabled: true,
+});
 
 /**
  * The settings shape as it stood through version 4, frozen here.
@@ -43,7 +65,12 @@ export const preV5InterventionSchema = interventionSchema.omit({
   wasDisruptive: true,
 });
 
-export const preV5SettingsSchema = userSettingsSchema.omit({
+/*
+ * Derived from the version 5 shape rather than from `userSettingsSchema`, so
+ * that a field added in version 6 does not silently reappear in the version 4
+ * document schema and make every genuine version 4 file unreadable.
+ */
+export const preV5SettingsSchema = preV6SettingsSchema.omit({
   quietHoursEnabled: true,
   quietHoursStartMinute: true,
   quietHoursEndMinute: true,
@@ -92,7 +119,7 @@ export const v1DocumentSchema = z.object({
   settings: v1SettingsSchema.nullable(),
   sessions: z.array(v1SessionSchema),
   interventions: z.array(legacyInterventionSchema),
-  checkIns: z.array(symptomCheckInSchema),
+  checkIns: z.array(preV6CheckInSchema),
 });
 
 /* --------------------------------------------------------------- version 2 */
@@ -112,7 +139,7 @@ export const v2DocumentSchema = z.object({
   settings: preV5SettingsSchema,
   sessions: z.array(v2SessionSchema),
   interventions: z.array(legacyInterventionSchema),
-  checkIns: z.array(symptomCheckInSchema),
+  checkIns: z.array(preV6CheckInSchema),
 });
 
 /* --------------------------------------------------------------- version 3 */
@@ -128,7 +155,7 @@ export const v3DocumentSchema = z.object({
   settings: preV5SettingsSchema,
   sessions: z.array(persistedSessionSchema),
   interventions: z.array(preV5InterventionSchema),
-  checkIns: z.array(symptomCheckInSchema),
+  checkIns: z.array(preV6CheckInSchema),
 });
 
 /* --------------------------------------------------------------- version 4 */
@@ -165,7 +192,7 @@ export const v4DocumentSchema = z.object({
   settings: preV5SettingsSchema,
   sessions: z.array(consistentSessionSchema),
   interventions: z.array(preV5InterventionSchema),
-  checkIns: z.array(symptomCheckInSchema),
+  checkIns: z.array(preV6CheckInSchema),
 });
 
 /* --------------------------------------------------------------- version 5 */
@@ -181,6 +208,28 @@ export const v4DocumentSchema = z.object({
  */
 export const v5DocumentSchema = z.object({
   schemaVersion: z.literal(5),
+  settings: preV6SettingsSchema,
+  sessions: z.array(consistentSessionSchema),
+  // Unchanged in version 6, so the current shape is also the version 5 shape.
+  interventions: z.array(interventionSchema),
+  checkIns: z.array(preV6CheckInSchema),
+});
+
+/* --------------------------------------------------------------- version 6 */
+
+/**
+ * Version 6 adds local outcome tracking and pilot export.
+ *
+ * Three settings fields — a locally generated participant code, an optional
+ * screen-exposure band, and whether to ask how a recovery went — and one field
+ * on a check-in saying which of the three kinds it is.
+ *
+ * Additive again: nothing already stored changes meaning, and no record is
+ * dropped or reinterpreted. A user who never touches the pilot features keeps
+ * a document that differs from their version 5 one only by those defaults.
+ */
+export const v6DocumentSchema = z.object({
+  schemaVersion: z.literal(6),
   settings: userSettingsSchema,
   sessions: z.array(consistentSessionSchema),
   interventions: z.array(interventionSchema),
@@ -188,7 +237,7 @@ export const v5DocumentSchema = z.object({
 });
 
 /** The records the application works with, without the version marker. */
-export const persistedStateSchema = v5DocumentSchema.omit({ schemaVersion: true });
+export const persistedStateSchema = v6DocumentSchema.omit({ schemaVersion: true });
 
 /**
  * Just enough of any document to read its version before deciding what to do

@@ -25,11 +25,30 @@ export const collectedData: CollectedDataItem[] = [
   },
   {
     label: 'Suggestions and your responses',
-    detail: 'Which suggestion was shown, when, and whether you completed or dismissed it.',
+    detail:
+      'Which suggestion was shown, when, whether you asked for it or it was offered, and ' +
+      'whether you completed or dismissed it.',
+  },
+  {
+    label: 'How a recovery went',
+    detail:
+      'If you answer them: whether your eyes felt better, the same, or worse afterwards, and ' +
+      'whether it arrived at a bad moment. Skipped questions are stored as unanswered, never ' +
+      'as an answer.',
   },
   {
     label: 'Symptom check-ins',
-    detail: 'The 0–10 ratings you choose to enter, plus any note you type yourself.',
+    detail:
+      'The 0–10 ratings you choose to enter, whether it was a starting point, an end-of-day ' +
+      'reading, or one you recorded at the time, plus any note you type yourself.',
+  },
+  {
+    label: 'A participant code',
+    detail:
+      'Created on this computer the first time you export your records, from random data. It ' +
+      'contains no name, account, device name, or anything about your machine, and exists only ' +
+      'so two exports can be recognised as coming from the same installation. Deleting your ' +
+      'data removes it.',
   },
   {
     label: 'Blink totals',
@@ -94,4 +113,33 @@ export const neverStoredData: CollectedDataItem[] = [
   },
   { label: 'Your identity', detail: 'There is no account, login, or device identifier.' },
   { label: 'Network telemetry', detail: 'Nothing is sent anywhere; there are no analytics.' },
+];
+
+/**
+ * What a pilot export leaves out, and why.
+ *
+ * Separate from the lists above because it answers a different question. Those
+ * describe what the application holds; this describes what it is willing to put
+ * in a file that might be handed to somebody else — which is a stricter test,
+ * and the two must not be allowed to drift into looking like the same promise.
+ */
+export const excludedFromExportData: CollectedDataItem[] = [
+  {
+    label: 'The note you type on a check-in',
+    detail:
+      'Only whether a note exists is exported, never what it says. It is the one field that ' +
+      'could contain a name, an employer, or a medical detail, so it stays on this computer.',
+  },
+  {
+    label: 'Anything identifying',
+    detail:
+      'No account, user name, computer name, file path, or hardware identifier appears in any ' +
+      'exported file. The participant code is random and generated here.',
+  },
+  {
+    label: 'Anything from the camera',
+    detail:
+      'No image, video, or facial measurement — the application never stores those at all, so ' +
+      'there is nothing to exclude. Only blink totals per session.',
+  },
 ];

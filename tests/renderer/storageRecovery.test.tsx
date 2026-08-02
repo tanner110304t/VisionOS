@@ -50,7 +50,7 @@ describe('an unreadable store takes over the whole window', () => {
     mount(createFakeApi(blocked));
     await screen.findByRole('heading', { name: /could not be read/i });
 
-    expect(screen.queryByRole('button', { name: /start session/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /start a session/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /record a check-in/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /^settings$/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /go to the dashboard/i })).toBeNull();
@@ -144,7 +144,7 @@ describe('a readable store is unaffected', () => {
   it('routes to the dashboard when onboarding is already done', async () => {
     mount(createFakeApi(makeSnapshot()));
 
-    await screen.findByRole('button', { name: /start session/i });
+    await screen.findByRole('button', { name: /start a session/i });
     expect(screen.queryByRole('heading', { name: /could not be read/i })).toBeNull();
   });
 });
